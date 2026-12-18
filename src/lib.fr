@@ -1,22 +1,19 @@
-//! Command-line argument parsing, with the API of Rust's [clap] 4.
+//! Command-line argument parsing.
 //!
-//! This module plays the part of Go's `flag` package with clap's two
-//! interfaces: the *builder* API ([`Command`], [`Arg`], [`ArgMatches`]) and
-//! the *derive* API (`#[derive(Parser, Args, Subcommand, ValueEnum)]` and the
-//! traits [`Parser`], [`Args`], [`Subcommand`] and [`ValueEnum`]). It
-//! handles options, flags, counters, positionals, subcommands, defaults,
-//! environment variables, and generates help, version and error messages
-//! word for word as clap 4 does (without colors, and without wrapping to the
-//! terminal's width).
-//!
-//! [clap]: https://docs.rs/clap/4
+//! This crate provides two interfaces: the *builder* API ([`Command`],
+//! [`Arg`], [`ArgMatches`]) and the *derive* API
+//! (`#[derive(Parser, Args, Subcommand, ValueEnum)]` and the traits
+//! [`Parser`], [`Args`], [`Subcommand`] and [`ValueEnum`]). It handles
+//! options, flags, counters, positionals, subcommands, defaults, and
+//! environment variables, and generates help, version, and error messages
+//! (without colors or terminal-width wrapping).
 //!
 //! # Builder API
 //!
 //! A [`Command`] lists its [`Arg`]s; parsing returns the [`ArgMatches`],
-//! which are asked for each argument's value by its id. As in clap 4, the
-//! builder methods consume `self` and return `Self`, so they chain directly
-//! without extra clones:
+//! which are queried for each argument's value by its id. Builder methods
+//! consume `self` and return `Self`, so they chain directly without extra
+//! clones:
 //!
 //! ```
 //! use cli::{Arg, ArgAction, Command, ValueParser};
@@ -1346,11 +1343,7 @@ impl Arg {
             } else {
                 format!("[{}]", self.vname())
             };
-            return if multi {
-                format!("{}...", base)
-            } else {
-                base
-            };
+            return if multi { format!("{}...", base) } else { base };
         }
         let mut s = match &self.long {
             Some(l) => format!("--{}", l),
@@ -3745,8 +3738,7 @@ impl Scan {
                     let mut msg = format!("unrecognized subcommand '{}'\n", t);
                     if let Some(s) = suggest(t.as_str(), names.as_slice()) {
                         msg.push_str(
-                            format!("\n  tip: a similar subcommand exists: '{}'\n", s)
-                                .as_str(),
+                            format!("\n  tip: a similar subcommand exists: '{}'\n", s).as_str(),
                         );
                     }
                     return Err(self.err(
@@ -3983,7 +3975,8 @@ impl Scan {
                     ));
                 }
                 if act != ArgAction::Count && used.contains(&a.id) {
-                    let msg = format!("the argument '{}' cannot be used multiple times\n", a.flag_name());
+                    let msg =
+                        format!("the argument '{}' cannot be used multiple times\n", a.flag_name());
                     return Err(self.err(
                         ErrorKind::ArgumentConflict,
                         msg,
@@ -4019,7 +4012,8 @@ impl Scan {
             }
             _ => {
                 if act == ArgAction::Set && used.contains(&a.id) {
-                    let msg = format!("the argument '{}' cannot be used multiple times\n", a.err_name());
+                    let msg =
+                        format!("the argument '{}' cannot be used multiple times\n", a.err_name());
                     return Err(self.err(
                         ErrorKind::ArgumentConflict,
                         msg,

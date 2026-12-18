@@ -582,9 +582,7 @@ fn field_values(fields: &[Field]) -> Result<Vec<Code>, Error> {
                 Shape::Optional(t) => {
                     quote! { if m.subcommand_name().is_some() { Some(<#t as ::cli::FromArgMatches>::from_arg_matches(m)?) } else { None } }
                 }
-                Shape::One(t) => {
-                    quote! { <#t as ::cli::FromArgMatches>::from_arg_matches(m)? }
-                }
+                Shape::One(t) => quote! { <#t as ::cli::FromArgMatches>::from_arg_matches(m)? },
                 _ => quote! { ::std::default::Default::default() },
             },
             Role::Flatten(t) => quote! { <#t as ::cli::FromArgMatches>::from_arg_matches(m)? },
@@ -759,7 +757,10 @@ pub fn parser_derive(t: &TypeInfo) -> Result<Code, Error> {
     };
     let settings = command_settings(&ca, &t.doc());
     let base = new_command(quote! { #name }, settings);
-    let factory = t.impl_for("::cli::CommandFactory", quote! { fn command() -> ::cli::Command { <Self as ::cli::Args>::augment_args(#base) } });
+    let factory = t.impl_for(
+        "::cli::CommandFactory",
+        quote! { fn command() -> ::cli::Command { <Self as ::cli::Args>::augment_args(#base) } },
+    );
     let parser = t.impl_for("::cli::Parser", Code::new());
     Ok(quote! { #impls #factory #parser })
 }
@@ -1050,10 +1051,7 @@ pub fn one<T: std::str::FromStr>(
 /// let err = cli::derive::required::<i32>(&m, "n").unwrap_err();
 /// assert_eq!(err.kind(), ErrorKind::MissingRequiredArgument);
 /// ```
-pub fn required<T: std::str::FromStr>(
-    m: &super::ArgMatches,
-    id: &str,
-) -> Result<T, super::Error> {
+pub fn required<T: std::str::FromStr>(m: &super::ArgMatches, id: &str) -> Result<T, super::Error> {
     match one::<T>(m, id)? {
         Some(x) => Ok(x),
         None => Err(super::Error::raw(
@@ -1085,10 +1083,7 @@ pub fn required<T: std::str::FromStr>(
 ///     .get_matches_from(["prog", "1", "2"]);
 /// assert_eq!(cli::derive::many::<u8>(&m, "n").unwrap(), vec![1u8, 2]);
 /// ```
-pub fn many<T: std::str::FromStr>(
-    m: &super::ArgMatches,
-    id: &str,
-) -> Result<Vec<T>, super::Error> {
+pub fn many<T: std::str::FromStr>(m: &super::ArgMatches, id: &str) -> Result<Vec<T>, super::Error> {
     let mut out: Vec<T> = Vec::new();
     if let Some(vs) = m.get_raw(id) {
         for v in vs {
