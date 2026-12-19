@@ -312,7 +312,7 @@ fn kebab(name: &str) -> String {
         if ch == '_' {
             out.push('-');
         } else if ch.is_uppercase() {
-            if i > 0 && !out.ends_with("-") {
+            if i > 0 && !out.ends_with('-') {
                 out.push('-');
             }
             for l in ch.to_lowercase() {
@@ -345,7 +345,7 @@ fn split_doc(doc: &Option<String>) -> (Option<String>, Option<String>) {
         first.push(l.trim().to_string());
     }
     let mut head = first.join(" ");
-    if head.ends_with(".") && !head.ends_with("..") {
+    if head.ends_with('.') && !head.ends_with("..") {
         head.pop();
     }
     (Some(head), if more { Some(d) } else { None })
@@ -381,7 +381,7 @@ enum Role {
     Skip,
     Sub(Shape),
     Flatten(TypeRef),
-    Arg(ArgAttrs, Shape),
+    Arg(Box<ArgAttrs>, Shape),
 }
 
 fn role(f: &Field) -> Result<Role, Error> {
@@ -410,7 +410,7 @@ fn role(f: &Field) -> Result<Role, Error> {
         return Err(Error::at(f, "arguments are named fields"));
     }
     let s = shape(f.ty());
-    Ok(Role::Arg(aa, s))
+    Ok(Role::Arg(Box::new(aa), s))
 }
 
 fn id_of(f: &Field, aa: &ArgAttrs) -> String {
@@ -563,7 +563,7 @@ fn augment(fields: &[Field]) -> Result<Code, Error> {
             },
             Role::Flatten(t) => out.push(quote! { cmd = <#t as ::cli::Args>::augment_args(cmd); }),
             Role::Arg(aa, s) => {
-                let a = arg_code(f, &aa, &s)?;
+                let a = arg_code(f, &*aa, &s)?;
                 out.push(quote! { cmd = cmd.arg(#a); });
             }
         }
@@ -586,7 +586,7 @@ fn field_values(fields: &[Field]) -> Result<Vec<Code>, Error> {
             },
             Role::Flatten(t) => quote! { <#t as ::cli::FromArgMatches>::from_arg_matches(m)? },
             Role::Arg(aa, s) => {
-                let id = id_of(f, &aa);
+                let id = id_of(f, &*aa);
                 let counting = match &aa.action {
                     Some(r) => r.0.ends_with("Count"),
                     None => false,

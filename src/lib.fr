@@ -1282,7 +1282,7 @@ impl Arg {
         if !self.value_names.is_empty() {
             let mut s = String::new();
             for n in self.value_names.iter() {
-                s.push_str(format!(" <{}>", n).as_str());
+                let _ = std::fmt::write(&mut s, format_args!(" <{}>", n));
             }
             return s;
         }
@@ -1290,7 +1290,7 @@ impl Arg {
         if r.min == r.max && r.min > 1 {
             let mut s = String::new();
             for _ in 0..r.min {
-                s.push_str(format!(" <{}>", self.vname()).as_str());
+                let _ = std::fmt::write(&mut s, format_args!(" <{}>", self.vname()));
             }
             return s;
         }
@@ -1343,7 +1343,7 @@ impl Arg {
         let mut s = String::new();
         match self.short {
             Some(c) => {
-                s.push_str(format!("-{}", c).as_str());
+                let _ = std::fmt::write(&mut s, format_args!("-{}", c));
                 if self.long.is_some() {
                     s.push_str(", ");
                 }
@@ -1351,7 +1351,7 @@ impl Arg {
             None => s.push_str("    "),
         }
         if let Some(l) = &self.long {
-            s.push_str(format!("--{}", l).as_str());
+            let _ = std::fmt::write(&mut s, format_args!("--{}", l));
         }
         if self.takes_value() {
             let r = self.range();
@@ -2880,7 +2880,10 @@ impl Command {
             out.push_str(a.as_str());
             out.push_str("\n\n");
         }
-        out.push_str(format!("Usage: {}\n", self.full_usage(prog, path)).as_str());
+        let _ = std::fmt::write(
+            &mut out,
+            format_args!("Usage: {}\n", self.full_usage(prog, path)),
+        );
         if !self.subs.is_empty() {
             out.push_str("\nCommands:\n");
             let mut rows: Vec<(String, String)> = Vec::new();
@@ -3510,7 +3513,7 @@ impl Scan {
     fn err(&self, kind: ErrorKind, msg: String, usage: Option<String>) -> Error {
         let mut t = format!("error: {}", msg);
         if let Some(u) = usage {
-            t.push_str(format!("\nUsage: {}\n", u).as_str());
+            let _ = std::fmt::write(&mut t, format_args!("\nUsage: {}\n", u));
         }
         t.push_str("\nFor more information, try '--help'.\n");
         Error { kind, text: t }
@@ -3580,9 +3583,9 @@ impl Scan {
                         let mut u = used.clone();
                         match suggest(name, longs.as_slice()) {
                             Some(s) => {
-                                msg.push_str(
-                                    format!("\n  tip: a similar argument exists: '--{}'\n", s)
-                                        .as_str(),
+                                let _ = std::fmt::write(
+                                    &mut msg,
+                                    format_args!("\n  tip: a similar argument exists: '--{}'\n", s),
                                 );
                                 if let Some(x) = c.find_long(s.as_str()) {
                                     u.push(x.id.clone());
@@ -3590,9 +3593,9 @@ impl Scan {
                             }
                             None => {
                                 if !pos.is_empty() {
-                                    msg.push_str(
-                                        format!("\n  tip: to pass '{}' as a value, use '-- {}'\n", t, t)
-                                            .as_str(),
+                                    let _ = std::fmt::write(
+                                        &mut msg,
+                                        format_args!("\n  tip: to pass '{}' as a value, use '-- {}'\n", t, t),
                                     );
                                 }
                             }
@@ -3608,7 +3611,7 @@ impl Scan {
                 continue;
             }
             if !only_pos
-                && t.starts_with("-")
+                && t.starts_with('-')
                 && t.len() > 1
                 && !(pi < pos.len() && pos[pi].hyphen_values)
             {
@@ -3620,9 +3623,12 @@ impl Scan {
                         None => {
                             let mut msg = format!("unexpected argument '-{}' found\n", ch);
                             if !pos.is_empty() {
-                                msg.push_str(
-                                    format!("\n  tip: to pass '-{}' as a value, use '-- -{}'\n", ch, ch)
-                                        .as_str(),
+                                let _ = std::fmt::write(
+                                    &mut msg,
+                                    format_args!(
+                                        "\n  tip: to pass '-{}' as a value, use '-- -{}'\n",
+                                        ch, ch
+                                    ),
                                 );
                             }
                             return Err(self.err(
@@ -3635,7 +3641,7 @@ impl Scan {
                     let flag_str = format!("-{}", ch);
                     if a.takes_value() {
                         let rest: String = cs[k + 1..].iter().collect();
-                        let rest = if rest.starts_with("=") {
+                        let rest = if rest.starts_with('=') {
                             rest[1..].to_string()
                         } else {
                             rest
@@ -3714,8 +3720,9 @@ impl Scan {
                 if !c.subs.is_empty() {
                     let mut msg = format!("unrecognized subcommand '{}'\n", t);
                     if let Some(s) = suggest(t.as_str(), names.as_slice()) {
-                        msg.push_str(
-                            format!("\n  tip: a similar subcommand exists: '{}'\n", s).as_str(),
+                        let _ = std::fmt::write(
+                            &mut msg,
+                            format_args!("\n  tip: a similar subcommand exists: '{}'\n", s),
                         );
                     }
                     return Err(self.err(
@@ -3833,7 +3840,7 @@ impl Scan {
         if !missing.is_empty() {
             let mut msg = "the following required arguments were not provided:\n".to_string();
             for m in missing.iter() {
-                msg.push_str(format!("  {}\n", m).as_str());
+                let _ = std::fmt::write(&mut msg, format_args!("  {}\n", m));
             }
             return Err(self.err(
                 ErrorKind::MissingRequiredArgument,
@@ -3902,9 +3909,15 @@ impl Scan {
         };
         let ps = &a.parser.possible;
         if !ps.is_empty() {
-            msg.push_str(format!("  [possible values: {}]\n", ps.join(", ")).as_str());
+            let _ = std::fmt::write(
+                &mut msg,
+                format_args!("  [possible values: {}]\n", ps.join(", ")),
+            );
             if let Some(s) = suggest(v, ps.as_slice()) {
-                msg.push_str(format!("\n  tip: a similar value exists: '{}'\n", s).as_str());
+                let _ = std::fmt::write(
+                    &mut msg,
+                    format_args!("\n  tip: a similar value exists: '{}'\n", s),
+                );
             }
         }
         let _ = (prog, path, used, c);
@@ -4004,7 +4017,7 @@ impl Scan {
                     None => {
                         while vals.len() < r.max && self.i < self.toks.len() {
                             let n = self.toks[self.i].clone();
-                            if n.starts_with("-") && n.len() > 1 && !a.hyphen_values {
+                            if n.starts_with('-') && n.len() > 1 && !a.hyphen_values {
                                 break;
                             }
                             vals.push(n);
@@ -4037,9 +4050,9 @@ impl Scan {
                         };
                         let mut msg = format!("unexpected argument '{}' found\n", shown);
                         if !c.positionals().is_empty() {
-                            msg.push_str(
-                                format!("\n  tip: to pass '{}' as a value, use '-- {}'\n", shown, shown)
-                                    .as_str(),
+                            let _ = std::fmt::write(
+                                &mut msg,
+                                format_args!("\n  tip: to pass '{}' as a value, use '-- {}'\n", shown, shown),
                             );
                         }
                         return Err(self.err(
