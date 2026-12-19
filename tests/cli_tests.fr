@@ -1,5 +1,5 @@
-// std::cli: options, flags, counters, positionals, subcommands, help, version and
-// errors; the expected lines are clap 4.6's
+// std::cli: options, flags, counters, positionals, subcommands, help, version
+// and errors; the expected lines are clap 4.6's
 // output for the same program.
 use cli::{Arg, ArgAction, Command};
 
@@ -8,17 +8,57 @@ fn cmd() -> Command {
         .version("1.2.3")
         .about("Does awesome things")
         .arg(Arg::new("file").help("The input file").required(true))
-        .arg(Arg::new("rest").help("More files").num_args(0..).action(ArgAction::Append))
-        .arg(Arg::new("name").short('n').long("name").help("Your name").default_value("world"))
-        .arg(Arg::new("verbose").short('v').long("verbose").action(ArgAction::Count).help("More output"))
-        .arg(Arg::new("quiet").short('q').long("quiet").action(ArgAction::SetTrue).help("Less output"))
-        .arg(Arg::new("port").short('p').long("port").value_name("PORT").help("Port to use"))
-        .arg(Arg::new("tag").short('t').long("tag").action(ArgAction::Append).help("Tags (repeatable)"))
+        .arg(
+            Arg::new("rest")
+                .help("More files")
+                .num_args(0..)
+                .action(ArgAction::Append),
+        )
+        .arg(
+            Arg::new("name")
+                .short('n')
+                .long("name")
+                .help("Your name")
+                .default_value("world"),
+        )
+        .arg(
+            Arg::new("verbose")
+                .short('v')
+                .long("verbose")
+                .action(ArgAction::Count)
+                .help("More output"),
+        )
+        .arg(
+            Arg::new("quiet")
+                .short('q')
+                .long("quiet")
+                .action(ArgAction::SetTrue)
+                .help("Less output"),
+        )
+        .arg(
+            Arg::new("port")
+                .short('p')
+                .long("port")
+                .value_name("PORT")
+                .help("Port to use"),
+        )
+        .arg(
+            Arg::new("tag")
+                .short('t')
+                .long("tag")
+                .action(ArgAction::Append)
+                .help("Tags (repeatable)"),
+        )
         .subcommand(
             Command::new("add")
                 .about("Adds things")
                 .arg(Arg::new("item").required(true).help("What to add"))
-                .arg(Arg::new("force").short('f').long("force").action(ArgAction::SetTrue)),
+                .arg(
+                    Arg::new("force")
+                        .short('f')
+                        .long("force")
+                        .action(ArgAction::SetTrue),
+                ),
         )
         .subcommand(Command::new("list").about("Lists things"))
 }
@@ -40,7 +80,17 @@ fn run(args: &[&str]) -> String {
             };
             let mut out = format!("file={:?} rest={:?} name={:?} verbose={} quiet={} port={:?} tags={:?}\n", m.get_one::<String>("file"), rest, m.get_one::<String>("name"), m.get_count("verbose"), m.get_flag("quiet"), m.get_one::<String>("port"), tags);
             match m.subcommand() {
-                Some((n, s)) => out.push_str(format!("sub {} item={:?} force={:?}\n", n, s.try_get_one::<String>("item").ok().flatten(), s.try_get_one::<bool>("force").ok().flatten()).as_str()),
+                Some((n, s)) => {
+                    let _ = std::fmt::write(
+                        &mut out,
+                        format_args!(
+                            "sub {} item={:?} force={:?}\n",
+                            n,
+                            s.try_get_one::<String>("item").ok().flatten(),
+                            s.try_get_one::<bool>("force").ok().flatten()
+                        ),
+                    );
+                }
                 None => out.push_str("no sub\n"),
             }
             out

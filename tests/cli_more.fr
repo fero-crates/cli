@@ -7,16 +7,46 @@ fn cmd() -> Command {
     Command::new("tool")
         .about("A tool")
         .subcommand_required(true)
-        .arg(Arg::new("mode").long("mode").value_parser(ValueParser::possible(&["fast", "slow"])).help("Mode"))
-        .arg(Arg::new("level").short('l').long("level").value_parser(ValueParser::i64_range(1, 9)).help("Level"))
-        .arg(Arg::new("json").long("json").action(ArgAction::SetTrue).conflicts_with("yaml"))
+        .arg(
+            Arg::new("mode")
+                .long("mode")
+                .value_parser(ValueParser::possible(&["fast", "slow"]))
+                .help("Mode"),
+        )
+        .arg(
+            Arg::new("level")
+                .short('l')
+                .long("level")
+                .value_parser(ValueParser::i64_range(1, 9))
+                .help("Level"),
+        )
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("yaml"),
+        )
         .arg(Arg::new("yaml").long("yaml").action(ArgAction::SetTrue))
         .arg(Arg::new("user").long("user").requires("pass"))
         .arg(Arg::new("pass").long("pass").env("TOOL_PASS_XYZ"))
         .arg(Arg::new("secret").long("secret").hide(true))
-        .arg(Arg::new("list").long("list").value_delimiter(',').action(ArgAction::Append))
-        .arg(Arg::new("pair").long("pair").num_args(2).value_names(&["K", "V"]))
-        .subcommand(Command::new("run").about("Runs").arg(Arg::new("n").long("n").value_parser(ValueParser::u64())))
+        .arg(
+            Arg::new("list")
+                .long("list")
+                .value_delimiter(',')
+                .action(ArgAction::Append),
+        )
+        .arg(
+            Arg::new("pair")
+                .long("pair")
+                .num_args(2)
+                .value_names(&["K", "V"]),
+        )
+        .subcommand(
+            Command::new("run")
+                .about("Runs")
+                .arg(Arg::new("n").long("n").value_parser(ValueParser::u64())),
+        )
         .subcommand(Command::new("stop").about("Stops"))
 }
 
@@ -34,9 +64,24 @@ fn run(args: &[&str]) -> String {
     v.extend_from_slice(args);
     let mut out = format!("$ {}\n", args.join(" "));
     match cmd().try_get_matches_from(v) {
-        Ok(m) => out.push_str(format!("mode={:?} level={:?} json={} user={:?} pass={:?} list={:?} pair={:?} sub={:?}\n", m.get_one::<String>("mode"), m.get_one::<i64>("level"), m.get_flag("json"), m.get_one::<String>("user"), m.get_one::<String>("pass"), many(&m, "list"), many(&m, "pair"), m.subcommand_name()).as_str()),
+        Ok(m) => {
+            let _ = std::fmt::write(
+                &mut out,
+                format_args!(
+                    "mode={:?} level={:?} json={} user={:?} pass={:?} list={:?} pair={:?} sub={:?}\n",
+                    m.get_one::<String>("mode"),
+                    m.get_one::<i64>("level"),
+                    m.get_flag("json"),
+                    m.get_one::<String>("user"),
+                    m.get_one::<String>("pass"),
+                    many(&m, "list"),
+                    many(&m, "pair"),
+                    m.subcommand_name()
+                ),
+            );
+        }
         Err(e) => {
-            out.push_str(format!("exit {} ---\n", e.exit_code()).as_str());
+            let _ = std::fmt::write(&mut out, format_args!("exit {} ---\n", e.exit_code()));
             out.push_str(e.render().as_str());
             out.push_str("---\n");
         }
@@ -103,9 +148,22 @@ impl std::str::FromStr for Rgb {
 
 fn typed() -> Command {
     Command::new("paint")
-        .arg(Arg::new("color").long("color").value_parser(ValueParser::of::<Rgb>()))
-        .arg(Arg::new("n").short('n').value_parser(cli::value_parser::<u16>()))
-        .arg(Arg::new("w").long("w").env("PAINT_W_XYZ").value_parser(ValueParser::of::<u8>()))
+        .arg(
+            Arg::new("color")
+                .long("color")
+                .value_parser(ValueParser::of::<Rgb>()),
+        )
+        .arg(
+            Arg::new("n")
+                .short('n')
+                .value_parser(cli::value_parser::<u16>()),
+        )
+        .arg(
+            Arg::new("w")
+                .long("w")
+                .env("PAINT_W_XYZ")
+                .value_parser(ValueParser::of::<u8>()),
+        )
 }
 
 #[test]
@@ -114,12 +172,18 @@ fn typed_values() {
     assert_eq!(m.get_one::<Rgb>("color"), Some(Rgb(255, 128, 0)));
     assert_eq!(m.get_one::<u16>("n"), Some(300u16));
     assert!(m.try_get_one::<u8>("n").is_err());
-    let e = typed().try_get_matches_from(["paint", "--color", "red"]).unwrap_err();
+    let e = typed()
+        .try_get_matches_from(["paint", "--color", "red"])
+        .unwrap_err();
     assert_eq!(e.kind(), ErrorKind::InvalidValue);
     assert_eq!(e.render(), "error: invalid value 'red' for '--color <color>': not a #rrggbb color\n\nFor more information, try '--help'.\n");
-    let e = typed().try_get_matches_from(["paint", "-n", "70000"]).unwrap_err();
+    let e = typed()
+        .try_get_matches_from(["paint", "-n", "70000"])
+        .unwrap_err();
     assert_eq!(e.render(), "error: invalid value '70000' for '-n <n>': 70000 is not in 0..=65535\n\nFor more information, try '--help'.\n");
-    let e = typed().try_get_matches_from(["paint", "-n=-1"]).unwrap_err();
+    let e = typed()
+        .try_get_matches_from(["paint", "-n=-1"])
+        .unwrap_err();
     assert_eq!(e.render(), "error: invalid value '-1' for '-n <n>': -1 is not in 0..=65535\n\nFor more information, try '--help'.\n");
     // (A value from the environment is checked too.)
     unsafe {

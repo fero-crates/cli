@@ -1007,6 +1007,7 @@ pub fn value_enum_derive(t: &TypeInfo) -> Result<Code, Error> {
 /// assert_eq!(cli::derive::one::<i32>(&m, "n").unwrap(), Some(5));
 /// assert!(cli::derive::one::<bool>(&m, "n").is_err());
 /// ```
+#[doc(hidden)]
 pub fn one<T: std::str::FromStr>(
     m: &super::ArgMatches,
     id: &str,
@@ -1050,6 +1051,7 @@ pub fn one<T: std::str::FromStr>(
 /// let err = cli::derive::required::<i32>(&m, "n").unwrap_err();
 /// assert_eq!(err.kind(), ErrorKind::MissingRequiredArgument);
 /// ```
+#[doc(hidden)]
 pub fn required<T: std::str::FromStr>(m: &super::ArgMatches, id: &str) -> Result<T, super::Error> {
     match one::<T>(m, id)? {
         Some(x) => Ok(x),
@@ -1082,6 +1084,7 @@ pub fn required<T: std::str::FromStr>(m: &super::ArgMatches, id: &str) -> Result
 ///     .get_matches_from(["prog", "1", "2"]);
 /// assert_eq!(cli::derive::many::<u8>(&m, "n").unwrap(), vec![1u8, 2]);
 /// ```
+#[doc(hidden)]
 pub fn many<T: std::str::FromStr>(m: &super::ArgMatches, id: &str) -> Result<Vec<T>, super::Error> {
     let mut out: Vec<T> = Vec::new();
     if let Some(vs) = m.get_raw(id) {
@@ -1110,6 +1113,7 @@ pub fn many<T: std::str::FromStr>(m: &super::ArgMatches, id: &str) -> Result<Vec
 /// ```
 /// assert_eq!(cli::derive::unknown_subcommand("frob"), "unrecognized subcommand 'frob'");
 /// ```
+#[doc(hidden)]
 pub fn unknown_subcommand(name: &str) -> String {
     format!("unrecognized subcommand '{}'", name)
 }
@@ -1125,6 +1129,7 @@ pub fn unknown_subcommand(name: &str) -> String {
 /// ```
 /// assert_eq!(cli::derive::bad_value("hgih", "low, high"), "invalid value 'hgih' [possible values: low, high]");
 /// ```
+#[doc(hidden)]
 pub fn bad_value(v: &str, possible: &str) -> String {
     format!("invalid value '{}' [possible values: {}]", v, possible)
 }

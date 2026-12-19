@@ -2067,7 +2067,7 @@ impl Error {
     /// ```no_run
     /// use cli::Command;
     ///
-    /// let m = match Command::new("prog").try_get_matches() {
+    /// let _m = match Command::new("prog").try_get_matches() {
     ///     Ok(m) => m,
     ///     Err(e) => e.exit(),
     /// };
@@ -2529,7 +2529,7 @@ impl Command {
     /// let m = Command::new("myprog")
     ///     .arg(Arg::new("file").required(true))
     ///     .get_matches();
-    /// let file: String = m.get_one("file").unwrap();
+    /// let _file: String = m.get_one("file").unwrap();
     /// ```
     pub fn get_matches(&self) -> ArgMatches {
         self.get_matches_from(std::env::args())
@@ -2574,7 +2574,7 @@ impl Command {
     /// ```no_run
     /// use cli::{Arg, Command};
     ///
-    /// let m = match Command::new("myprog")
+    /// let _m = match Command::new("myprog")
     ///     .arg(Arg::new("file"))
     ///     .try_get_matches()
     /// {
@@ -3231,7 +3231,7 @@ pub trait Parser: FromArgMatches + CommandFactory {
     ///     name: String,
     /// }
     ///
-    /// let cli = match Cli::try_parse() {
+    /// let _cli = match Cli::try_parse() {
     ///     Ok(cli) => cli,
     ///     Err(e) => e.exit(),
     /// };
@@ -3472,36 +3472,6 @@ pub trait ValueEnum {
     /// assert_eq!(Color::value_names(), vec!["auto", "always", "never"]);
     /// ```
     fn value_names() -> Vec<&'static str>;
-}
-
-/// Returns the program's name: the file name of the program's path (the
-/// first of [`std::env::args`]), without a `.exe` suffix. It is empty if
-/// there are no arguments.
-///
-/// # Examples
-///
-/// ```
-/// let name = cli::program_name();
-/// assert!(!name.is_empty());
-/// assert!(!name.contains('/'));
-/// ```
-pub fn program_name() -> String {
-    let a0 = match std::env::args().next() {
-        Some(a) => a,
-        None => return String::new(),
-    };
-    let b = a0.as_bytes();
-    let mut start = 0;
-    for i in 0..b.len() {
-        if b[i] == b'/' || b[i] == b'\\' {
-            start = i + 1;
-        }
-    }
-    let base = a0[start..].to_string();
-    match base.strip_suffix(".exe") {
-        Some(b) => b.to_string(),
-        None => base,
-    }
 }
 
 struct Scan {
