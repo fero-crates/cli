@@ -1,11 +1,10 @@
 //! The derive macros of [`std::cli`](super): `#[derive(Parser)]`,
-//! `#[derive(Args)]`, `#[derive(Subcommand)]` and `#[derive(ValueEnum)]`,
-//! as clap's derive API.
+//! `#[derive(Args)]`, `#[derive(Subcommand)]` and `#[derive(ValueEnum)]`.
 //!
 //! The macros are re-exported from `std::cli` together with the traits of
 //! the same names, so `use cli::Parser;` brings in both. They generate
 //! code on the builder API of `std::cli` ([`Command`](super::Command),
-//! [`Arg`](super::Arg)), as clap's do.
+//! [`Arg`](super::Arg)).
 //!
 //! - `Parser`, on a struct, implements
 //!   [`CommandFactory`](super::CommandFactory) (the command, named by
@@ -27,7 +26,7 @@
 //!
 //! # Fields
 //!
-//! As in clap, a field's type says what kind of argument it is:
+//! A field's type determines what kind of argument it is:
 //!
 //! | Type        | Argument                                                      |
 //! |-------------|---------------------------------------------------------------|
@@ -39,8 +38,8 @@
 //! Each argument's values are parsed as its `T` while the command line is
 //! read ([`ValueParser::of::<T>()`](super::ValueParser::of), with `T`'s
 //! `FromStr`, whose error must implement `Display`): a value that does not
-//! parse is an error then, with the `FromStr` error's message (as clap's
-//! `value_parser!(T)`). A field without `short` or `long` is a positional.
+//! parse is an error then, with the `FromStr` error's message. A field
+//! without `short` or `long` is a positional.
 //! Its `///` comment is the help: the first paragraph, with one trailing
 //! period dropped, is the help, and the whole comment the long help. The
 //! `///` comment of the type is the command's about.
@@ -49,8 +48,8 @@
 //!
 //! `#[command(...)]` on the type or a subcommand variant:
 //! - `name = "..."`, `version = "..."`, `about = "..."`, `author = "..."`;
-//!   `version`, `about` and `author` alone take the package's (from
-//!   `std::build`, as clap's take Cargo's);
+//!   `version`, `about` and `author` alone take the package metadata from
+//!   `std::build`;
 //! - `long_about = "..."`, `after_help = "..."`;
 //! - `arg_required_else_help`, `disable_help_flag`, `disable_version_flag`,
 //!   `hide` (a subcommand left out of the help), `trailing_var_arg`.

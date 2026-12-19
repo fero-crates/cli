@@ -84,8 +84,9 @@
 //! [`Command::try_get_matches_from`] and [`Parser::try_parse_from`] return
 //! an [`Error`] for bad arguments, and also for `--help` and `--version`
 //! (of kinds [`ErrorKind::DisplayHelp`] and [`ErrorKind::DisplayVersion`]);
-//! [`Error::exit`] prints it where clap does and exits with clap's code.
-//! The non-`try_` functions do that themselves.
+//! [`Error::exit`] prints help or version text to stdout (exit code 0) and
+//! errors to stderr (exit code 2). The non-`try_` functions do that
+//! themselves.
 //!
 //! ```
 //! use cli::{Arg, Command, ErrorKind};
@@ -99,21 +100,6 @@
 //!         .contains("tip: a similar argument exists: '--name'"));
 //! assert_eq!(err.exit_code(), 2);
 //! ```
-//!
-//! # Differences from clap
-//!
-//! - [`ArgMatches::get_one`] returns `Option<T>` (not `Option<&T>`): the
-//!   argument's [`ValueParser`] checks the values as the command line is read,
-//!   and `get_one` converts the value with `T`'s [`FromStr`] (it panics if the
-//!   value does not convert, as clap's when the types differ).
-//! - There is no `value_parser!` macro:
-//!   [`ValueParser::of::<T>()`](ValueParser::of) (or the function
-//!   [`value_parser::<T>()`](value_parser)) is `value_parser!(T)`, and other
-//!   constructors such as [`ValueParser::i64_range`] and
-//!   [`ValueParser::possible`] stand for clap's typed parsers.
-//! - No colors, no wrapping to the terminal's width; the long help is the same
-//!   as the short one. `ArgGroup`, `allow_negative_numbers`, `Command::mut_arg`
-//!   and shell completions are not provided.
 
 use std::{
     boxed::Box,
@@ -141,8 +127,8 @@ use std::{
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ArgAction {
-    /// Takes a value; giving the argument twice is an error (clap's
-    /// default for options).
+    /// Takes a value; giving the argument twice is an error (the default
+    /// for options).
     ///
     /// # Examples
     ///
@@ -292,15 +278,14 @@ where
 }
 
 /// How an argument's values are checked and converted while the command
-/// line is parsed (clap's `ValueParser`, made by its `value_parser!`
-/// macro).
+/// line is parsed.
 ///
 /// [`ValueParser::of`] (or [`value_parser`]) makes the parser of a type
-/// from its [`FromStr`]: a value that does not parse is an
-/// [`ErrorKind::InvalidValue`] error then, with clap's message and the
-/// `FromStr` error's text, and [`ArgMatches::get_one`] returns it as that
-/// type. Other constructors check ranges or a list of possible values. An
-/// argument without a parser takes any string.
+/// from its [`FromStr`]: a value that does not parse produces an
+/// [`ErrorKind::InvalidValue`] error with the `FromStr` error's text, and
+/// [`ArgMatches::get_one`] returns it as that type. Other constructors check
+/// ranges or a list of possible values. An argument without a parser takes
+/// any string.
 ///
 /// # Examples
 ///
@@ -353,13 +338,12 @@ impl ValueParser {
         }
     }
 
-    /// Accepts the values that parse as `T` with its [`FromStr`]
-    /// (`value_parser!(T)`); [`ArgMatches::get_one`] returns them as `T`.
+    /// Accepts values that parse as `T` with its [`FromStr`];
+    /// [`ArgMatches::get_one`] returns them as `T`.
     ///
     /// A value that does not parse is an [`ErrorKind::InvalidValue`] error
-    /// with the `FromStr` error's text. As clap's, the 8-, 16- and 32-bit
-    /// integer types report a number out of their range as `300 is not in
-    /// 0..=255`.
+    /// with the `FromStr` error's text. The 8-, 16- and 32-bit integer
+    /// types report a number out of their range as `300 is not in 0..=255`.
     ///
     /// # Examples
     ///
@@ -393,7 +377,7 @@ impl ValueParser {
         }
     }
 
-    /// Accepts any `i64` (`value_parser!(i64)`).
+    /// Accepts any `i64`.
     ///
     /// # Examples
     ///
@@ -408,7 +392,7 @@ impl ValueParser {
         ValueParser::of::<i64>()
     }
 
-    /// Accepts any `u64` (`value_parser!(u64)`).
+    /// Accepts any `u64`.
     ///
     /// # Examples
     ///
@@ -423,7 +407,7 @@ impl ValueParser {
         ValueParser::of::<u64>()
     }
 
-    /// Accepts a floating-point number (`value_parser!(f64)`).
+    /// Accepts a floating-point number (`f64`).
     ///
     /// # Examples
     ///
@@ -439,8 +423,7 @@ impl ValueParser {
         ValueParser::of::<f64>()
     }
 
-    /// Accepts `true` or `false` (`value_parser!(bool)`), listed as the
-    /// possible values.
+    /// Accepts `true` or `false`, listed as the possible values.
     ///
     /// # Examples
     ///
@@ -461,7 +444,7 @@ impl ValueParser {
         p
     }
 
-    /// Accepts integers in `lo..=hi` (`value_parser!(i64).range(lo..=hi)`).
+    /// Accepts signed integers in `lo..=hi`.
     ///
     /// # Examples
     ///
@@ -489,8 +472,7 @@ impl ValueParser {
         }
     }
 
-    /// Accepts unsigned integers in `lo..=hi`
-    /// (`value_parser!(u64).range(lo..=hi)`).
+    /// Accepts unsigned integers in `lo..=hi`.
     ///
     /// # Examples
     ///
@@ -514,8 +496,7 @@ impl ValueParser {
         }
     }
 
-    /// Accepts only the given values (clap's `PossibleValuesParser`, or an
-    /// array of strings as a value parser).
+    /// Accepts only the given values.
     ///
     /// The values are listed in the help (`[possible values: ...]`) and in
     /// the error for any other value, with a suggestion when one is close.
@@ -607,9 +588,8 @@ impl Debug for ValueParser {
     }
 }
 
-/// Returns the [`ValueParser`] of `T`, made with its [`FromStr`]: the
-/// function form of clap's `value_parser!(T)` (the same as
-/// [`ValueParser::of`]).
+/// Returns the [`ValueParser`] of `T`, made with its [`FromStr`] (shorthand
+/// for [`ValueParser::of`]).
 ///
 /// # Examples
 ///
@@ -663,8 +643,8 @@ fn range_msg(x: i128, lo: i128, hi: i128, min: i128, max: i128) -> String {
 /// [`long`](Arg::long) names. It is identified by its id, which
 /// [`ArgMatches`] are asked for.
 ///
-/// As in clap 4, the settings are consuming builder methods: each takes
-/// `self` and returns `Self`.
+/// Settings are consuming builder methods: each takes `self` and returns
+/// `Self`.
 ///
 /// # Examples
 ///
@@ -810,10 +790,10 @@ impl Arg {
         self
     }
 
-    /// Sets a longer description, for `--help`.
+    /// Sets a longer description for the argument.
     ///
-    /// clap shows it with `--help` and the short one with `-h`; fero keeps
-    /// it but renders one help format, with the short description.
+    /// The text is stored on the argument, though Fero currently renders a
+    /// single help format using the short description from [`Arg::help`].
     ///
     /// # Examples
     ///
@@ -1181,8 +1161,8 @@ impl Arg {
         self
     }
 
-    /// Makes a positional take only the arguments after `--`, as clap's
-    /// `last`; the usage shows it as `[-- <id>...]`.
+    /// Makes a positional take only the arguments after `--`; the usage
+    /// shows it as `[-- <id>...]`.
     ///
     /// # Examples
     ///
@@ -1401,7 +1381,7 @@ impl Arg {
     }
 }
 
-/// Adds a clone of an argument (as clap's `From<&Arg>`).
+/// Adds a clone of an argument.
 ///
 /// # Examples
 ///
@@ -1508,10 +1488,9 @@ impl ArgMatches {
     ///
     /// # Panics
     ///
-    /// Panics if the value does not convert to `T`: the argument's
-    /// definition and this access disagree (as clap's `get_one` panics when
-    /// the types differ). [`ArgMatches::try_get_one`] returns an error
-    /// instead.
+    /// Panics if the value does not convert to `T`, indicating that the
+    /// argument's definition and this access disagree.
+    /// [`ArgMatches::try_get_one`] returns an error instead.
     ///
     /// # Examples
     ///
@@ -1546,7 +1525,7 @@ impl ArgMatches {
     /// # Errors
     ///
     /// Returns a [`MatchesError`] when the value does not convert to `T`
-    /// with its [`FromStr`] (clap's `MatchesError::Downcast`).
+    /// with its [`FromStr`].
     ///
     /// # Examples
     ///
@@ -1651,7 +1630,7 @@ impl ArgMatches {
     /// Returns the value of the flag `id` (an argument with the action
     /// [`ArgAction::SetTrue`] or [`ArgAction::SetFalse`]).
     ///
-    /// Returns `false` for an `id` that is not a flag (clap panics).
+    /// Returns `false` for an `id` that is not a flag.
     ///
     /// # Examples
     ///
@@ -1901,16 +1880,16 @@ pub enum ErrorKind {
     /// A word was taken as a subcommand, and the command has no such
     /// subcommand.
     InvalidSubcommand,
-    /// An option required `=` before its value (clap's
-    /// `require_equals`; not produced by fero's parser).
+    /// An option required `=` before its value (reserved; not currently
+    /// produced by the parser).
     NoEquals,
     /// A value failed to convert to its field's type (made by the derive's
     /// generated code, or by [`Error::raw`]).
     ValueValidation,
     /// A flag was given a value, as in `--quiet=yes`.
     TooManyValues,
-    /// An option was given fewer values than it needs (clap's; fero's
-    /// parser reports [`ErrorKind::WrongNumberOfValues`]).
+    /// An option was given fewer values than it needs (the parser reports
+    /// [`ErrorKind::WrongNumberOfValues`] instead).
     TooFewValues,
     /// An option was given fewer values than its
     /// [`num_args`](Arg::num_args) requires.
@@ -1933,19 +1912,19 @@ pub enum ErrorKind {
     /// [`arg_required_else_help`](Command::arg_required_else_help): the
     /// error's text is the help, and the exit code 2.
     DisplayHelpOnMissingArgumentOrSubcommand,
-    /// An I/O error (kept for clap's API).
+    /// An I/O error.
     Io,
-    /// A formatting error (kept for clap's API).
+    /// A formatting error.
     Format,
 }
 
 /// A command-line parsing error, or the help or version text asked for.
 ///
 /// Returned by [`Command::try_get_matches_from`] and
-/// [`Parser::try_parse_from`]. Its text is clap's, word for word: the
-/// message, a usage line and a pointer to `--help`. [`Error::exit`]
-/// prints it where clap would and exits with clap's code; the
-/// [`Display`] form is the same text without the final newline.
+/// [`Parser::try_parse_from`]. Parse errors format the error message, a
+/// usage line, and a pointer to `--help`. [`Error::exit`] prints help or
+/// version text to stdout (exit code 0) and errors to stderr (exit code 2);
+/// the [`Display`] form is the same text without the final newline.
 ///
 /// # Examples
 ///
@@ -1965,8 +1944,8 @@ pub struct Error {
 }
 
 impl Error {
-    /// Creates an error of kind `kind` with a message, as clap's
-    /// `Error::raw`; its text is `error: message`.
+    /// Creates an error of kind `kind` with a message; its text is
+    /// `error: message`.
     ///
     /// # Examples
     ///
@@ -2023,8 +2002,8 @@ impl Error {
         }
     }
 
-    /// Returns the text clap prints for the error: the message, or the
-    /// help or version.
+    /// Returns the rendered text for the error: the error message, or the
+    /// help or version text.
     ///
     /// # Examples
     ///
@@ -2116,8 +2095,8 @@ impl Debug for Error {
 ///
 /// A command gets a `-h`, `--help` flag, a `-V`, `--version` flag when it
 /// has a [version](Command::version), and a `help` subcommand when it has
-/// subcommands, as in clap. As in clap 4, the settings are consuming
-/// builder methods: each takes `self` and returns `Self`.
+/// subcommands. Settings are consuming builder methods: each takes `self`
+/// and returns `Self`.
 ///
 /// # Examples
 ///
@@ -2269,8 +2248,8 @@ impl Command {
         self
     }
 
-    /// Sets the author. It is kept for clap's API; the default help does
-    /// not show it.
+    /// Sets the author metadata on the command; the default help does not
+    /// show it.
     ///
     /// # Examples
     ///
@@ -2310,10 +2289,10 @@ impl Command {
     /// use cli::{Arg, Command};
     ///
     /// let cmd = Command::new("tool")
-    ///     .bin_name("cargo-tool")
+    ///     .bin_name("my-tool")
     ///     .arg(Arg::new("x").required(true));
-    /// let err = cmd.try_get_matches_from(["cargo-tool"]).unwrap_err();
-    /// assert!(err.render().contains("Usage: cargo-tool <x>"));
+    /// let err = cmd.try_get_matches_from(["my-tool"]).unwrap_err();
+    /// assert!(err.render().contains("Usage: my-tool <x>"));
     /// ```
     pub fn bin_name(mut self, s: &str) -> Self {
         self.bin_name = Some(s.to_string());
@@ -2503,8 +2482,7 @@ impl Command {
     }
 
     /// Makes the last positional, if it takes several values, take
-    /// everything after its first value, options included (clap's
-    /// `trailing_var_arg`).
+    /// everything after its first value, options included.
     ///
     /// # Examples
     ///
@@ -2541,7 +2519,7 @@ impl Command {
     /// Parses the program's arguments ([`std::env::args`]).
     ///
     /// On an error, or for `--help` or `--version`, it prints the text
-    /// and exits as clap does (see [`Error::exit`]).
+    /// and exits (see [`Error::exit`]).
     ///
     /// # Examples
     ///
@@ -2561,7 +2539,7 @@ impl Command {
     /// name (as in `argv`, and ignored).
     ///
     /// On an error, or for `--help` or `--version`, it prints the text
-    /// and exits as clap does (see [`Error::exit`]).
+    /// and exits (see [`Error::exit`]).
     ///
     /// # Examples
     ///
@@ -2690,7 +2668,7 @@ impl Command {
     }
 
     /// Returns the long help text; the same as [`Command::render_help`]
-    /// (fero has one help format).
+    /// (Fero renders a single help format).
     ///
     /// # Examples
     ///
@@ -2741,7 +2719,7 @@ impl Command {
     ///
     /// # Errors
     ///
-    /// Always returns `Ok(())` (the result is kept for clap's API).
+    /// Always returns `Ok(())`.
     ///
     /// # Examples
     ///
@@ -3115,7 +3093,7 @@ fn suggest(word: &str, candidates: &[String]) -> Option<String> {
 pub mod derive;
 pub use self::derive::{Args, Parser, Subcommand, ValueEnum};
 
-/// A type that has a [`Command`] (clap's `CommandFactory`).
+/// A type that has a [`Command`].
 ///
 /// `#[derive(Parser)]` implements it: the command is named by
 /// `#[command(name = "...")]` (or the package's name), and has the
@@ -3145,7 +3123,7 @@ pub trait CommandFactory {
     fn command() -> Command;
 }
 
-/// A type that can be made from [`ArgMatches`] (clap's `FromArgMatches`).
+/// A type that can be made from [`ArgMatches`].
 ///
 /// `#[derive(Parser)]`, `#[derive(Args)]` and `#[derive(Subcommand)]`
 /// implement it.
@@ -3177,7 +3155,7 @@ pub trait FromArgMatches: Sized {
     fn from_arg_matches(m: &ArgMatches) -> Result<Self, Error>;
 }
 
-/// Parses command-line arguments into a struct (clap's `Parser`).
+/// Parses command-line arguments into a struct.
 ///
 /// It is implemented with `#[derive(Parser)]` on a struct whose fields
 /// are the arguments; see the [`derive`] module for the attributes.
@@ -3211,7 +3189,7 @@ pub trait Parser: FromArgMatches + CommandFactory {
     /// Parses the program's arguments ([`std::env::args`]).
     ///
     /// On an error, or for `--help` or `--version`, it prints the text
-    /// and exits as clap does (see [`Error::exit`]).
+    /// and exits (see [`Error::exit`]).
     ///
     /// # Examples
     ///
@@ -3263,7 +3241,7 @@ pub trait Parser: FromArgMatches + CommandFactory {
     /// name (as in `argv`, and ignored).
     ///
     /// On an error, or for `--help` or `--version`, it prints the text
-    /// and exits as clap does (see [`Error::exit`]).
+    /// and exits (see [`Error::exit`]).
     ///
     /// # Examples
     ///
@@ -3329,7 +3307,7 @@ pub trait Parser: FromArgMatches + CommandFactory {
     }
 }
 
-/// A group of arguments that can be added to a command (clap's `Args`).
+/// A group of arguments that can be added to a command.
 ///
 /// `#[derive(Args)]` implements it on a struct. Such a struct is used by a
 /// `#[command(flatten)]` field, which adds its arguments to the
@@ -3382,7 +3360,7 @@ pub trait Args: FromArgMatches {
     fn augment_args(cmd: Command) -> Command;
 }
 
-/// A set of subcommands (clap's `Subcommand`).
+/// A set of subcommands.
 ///
 /// `#[derive(Subcommand)]` implements it on an enum with a subcommand per
 /// variant; a `#[command(subcommand)]` field of that type (or an `Option`
@@ -3438,8 +3416,7 @@ pub trait Subcommand: FromArgMatches {
     fn augment_subcommands(cmd: Command) -> Command;
 }
 
-/// An enum whose values are given by name on the command line (clap's
-/// `ValueEnum`).
+/// An enum whose values are given by name on the command line.
 ///
 /// `#[derive(ValueEnum)]` implements it on an enum of unit variants, named
 /// in kebab-case (`SlowAndSafe` is `slow-and-safe`) or by
