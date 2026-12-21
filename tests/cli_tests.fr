@@ -70,14 +70,8 @@ fn run(args: &[&str]) -> String {
     v.extend_from_slice(args);
     match cmd().try_get_matches_from(v) {
         Ok(m) => {
-            let rest: Option<Vec<String>> = match m.get_many::<String>("rest") {
-                Some(x) => Some(x.collect()),
-                None => None,
-            };
-            let tags: Option<Vec<String>> = match m.get_many::<String>("tag") {
-                Some(x) => Some(x.collect()),
-                None => None,
-            };
+            let rest: Option<Vec<String>> = m.get_many::<String>("rest").map(|x| x.collect());
+            let tags: Option<Vec<String>> = m.get_many::<String>("tag").map(|x| x.collect());
             let mut out = format!("file={:?} rest={:?} name={:?} verbose={} quiet={} port={:?} tags={:?}\n", m.get_one::<String>("file"), rest, m.get_one::<String>("name"), m.get_count("verbose"), m.get_flag("quiet"), m.get_one::<String>("port"), tags);
             match m.subcommand() {
                 Some((n, s)) => {

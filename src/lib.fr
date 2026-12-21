@@ -1,3 +1,4 @@
+#![deny(missing_docs)]
 //! Command-line argument parsing.
 //!
 //! This crate provides two interfaces: the *builder* API ([`Command`],
@@ -1246,10 +1247,7 @@ impl Arg {
         match self.action {
             Some(a) => a,
             None => {
-                let multi = match self.num_args {
-                    Some(r) => r.max > 1,
-                    None => false,
-                };
+                let multi = self.num_args.is_some_and(|r| r.max > 1);
                 if multi {
                     ArgAction::Append
                 } else {
@@ -1373,10 +1371,9 @@ impl Arg {
     fn flag_name(&self) -> String {
         match &self.long {
             Some(l) => format!("--{}", l),
-            None => match self.short {
-                Some(c) => format!("-{}", c),
-                None => format!("<{}>", self.vname()),
-            },
+            None => self
+                .short
+                .map_or_else(|| format!("<{}>", self.vname()), |c| format!("-{}", c)),
         }
     }
 }
@@ -1642,10 +1639,7 @@ impl ArgMatches {
     /// assert!(!cmd.get_matches_from(["prog"]).get_flag("all"));
     /// ```
     pub fn get_flag(&self, id: &str) -> bool {
-        match self.find(id) {
-            Some(m) => m.flag.unwrap_or(false),
-            None => false,
-        }
+        self.find(id).is_some_and(|m| m.flag.unwrap_or(false))
     }
 
     /// Returns how many times the argument `id`, of action
@@ -1717,10 +1711,7 @@ impl ArgMatches {
     /// assert_eq!(cmd.get_matches_from(["prog"]).value_source("other"), None);
     /// ```
     pub fn value_source(&self, id: &str) -> Option<ValueSource> {
-        match self.find(id) {
-            Some(m) => Some(m.source),
-            None => None,
-        }
+        self.find(id).map(|m| m.source)
     }
 
     /// Returns the name and matches of the subcommand given, if any.
@@ -2889,7 +2880,7 @@ impl Command {
             let mut rows: Vec<(String, String)> = Vec::new();
             for s in self.subs.iter() {
                 if !s.hide {
-                    rows.push((s.name.clone(), s.about.clone().unwrap_or(String::new())));
+                    rows.push((s.name.clone(), s.about.clone().unwrap_or_default()));
                 }
             }
             table(&mut out, rows.as_slice());
@@ -3044,7 +3035,7 @@ fn jaro(a: &str, b: &str) -> f64 {
     let mut m = 0;
     let mut i = 0;
     while i < x.len() {
-        let lo = if i > range { i - range } else { 0 };
+        let lo = i.saturating_sub(range);
         let hi = std::cmp::min(i + range + 1, y.len());
         for j in lo..hi {
             if !ym[j] && x[i] == y[j] {
@@ -3494,10 +3485,7 @@ impl Scan {
         let mut used: Vec<String> = Vec::new();
         let all_pos = c.positionals();
         // ("--" ARGS: a last positional's; the others take the rest.)
-        let last_arg: Option<&Arg> = match all_pos.iter().find(|a| a.last) {
-            Some(a) => Some(*a),
-            None => None,
-        };
+        let last_arg: Option<&Arg> = all_pos.iter().find(|a| a.last).map(|a| *a);
         let pos: Vec<&Arg> = all_pos.iter().filter(|a| !a.last).map(|a| *a).collect();
         let mut pi = 0;
         let mut only_pos = false;
@@ -3536,10 +3524,9 @@ impl Scan {
             }
             if !only_pos && t.starts_with("--") {
                 let body = &t[2..];
-                let (name, inline) = match body.find('=') {
-                    Some(k) => (&body[0..k], Some(body[k + 1..].to_string())),
-                    None => (body, None),
-                };
+                let (name, inline) = body.find('=').map_or((body, None), |k| {
+                    (&body[0..k], Some(body[k + 1..].to_string()))
+                });
                 let a = match c.find_long(name) {
                     Some(a) => a,
                     None => {
@@ -3895,6 +3882,7 @@ impl Scan {
     }
 
     // An option or flag a was given (name as written); inline: its =value.
+    #[allow(too_many_arguments)]
     fn take(
         &mut self,
         c: &Command,
@@ -3919,7 +3907,7 @@ impl Scan {
                 });
             }
             ArgAction::Version => {
-                let v = c.version.clone().unwrap_or(String::new());
+                let v = c.version.clone().unwrap_or_default();
                 return Err(Error {
                     kind: ErrorKind::DisplayVersion,
                     text: format!("{} {}\n", c.name, v),
@@ -4001,16 +3989,13 @@ impl Scan {
                     let n = self.toks[self.i].clone();
                     let unknown = if n.starts_with("--") {
                         let body = &n[2..];
-                        let nm = match body.find('=') {
-                            Some(k) => &body[0..k],
-                            None => body,
-                        };
+                        let nm = body.find('=').map_or(body, |k| &body[0..k]);
                         c.find_long(nm).is_none()
                     } else {
-                        match n[1..].chars().next() {
-                            Some(ch) => c.find_short(ch).is_none(),
-                            None => false,
-                        }
+                        n[1..]
+                            .chars()
+                            .next()
+                            .is_some_and(|ch| c.find_short(ch).is_none())
                     };
                     if unknown {
                         let shown = if n.starts_with("--") {

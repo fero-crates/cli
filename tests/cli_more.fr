@@ -51,10 +51,7 @@ fn cmd() -> Command {
 }
 
 fn many(m: &cli::ArgMatches, id: &str) -> Option<Vec<String>> {
-    match m.get_many::<String>(id) {
-        Some(x) => Some(x.collect()),
-        None => None,
-    }
+    m.get_many::<String>(id).map(|x| x.collect())
 }
 
 // What the program prints for these arguments: the matches, or the error's
