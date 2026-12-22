@@ -231,3 +231,142 @@ fn consuming_builders_and_copy_types() {
     assert_eq!(m.get_one::<String>("z"), Some("2".to_string()));
     assert_eq!(m.subcommand_name(), Some("t"));
 }
+
+#[test]
+fn optional_value_default_missing_and_require_equals() {
+    // num_args(0..=1): omitted vs present without value vs present with value.
+    let c = Command::new("app")
+        .arg(
+            Arg::new("example")
+                .long("example")
+                .value_name("NAME")
+                .num_args(0..=1),
+        )
+        .arg(Arg::new("pkg").short('p').long("package"))
+        .arg(Arg::new("rest").action(ArgAction::Append).last(true));
+
+    let h = c.render_help();
+    assert!(h.contains("--example [<NAME>]"), "{}", h.clone());
+
+    let m = c.get_matches_from(["app"]);
+    assert!(!m.contains_id("example"));
+    assert_eq!(m.value_source("example"), None);
+    assert_eq!(m.get_one::<String>("example"), None);
+    assert!(m.get_raw("example").is_none());
+
+    let m = c.get_matches_from(["app", "--example"]);
+    assert!(m.contains_id("example"));
+    assert_eq!(m.value_source("example"), Some(ValueSource::CommandLine));
+    assert_eq!(m.get_one::<String>("example"), None);
+    assert_eq!(m.get_raw("example").unwrap().count(), 0);
+
+    // Next flag or "--" ends the 0..=1 option without consuming it.
+    let m = c.get_matches_from(["app", "--example", "-p", "core", "--", "arg1"]);
+    assert!(m.contains_id("example"));
+    assert_eq!(m.get_one::<String>("example"), None);
+    assert_eq!(m.get_one::<String>("pkg"), Some("core".to_string()));
+    assert_eq!(many(&m, "rest"), Some(vec!["arg1".to_string()]));
+
+    let m = c.get_matches_from(["app", "--example", "demo"]);
+    assert_eq!(m.get_one::<String>("example"), Some("demo".to_string()));
+
+    let m = c.get_matches_from(["app", "--example=demo"]);
+    assert_eq!(m.get_one::<String>("example"), Some("demo".to_string()));
+
+    // Repeated single-value optional option is still a conflict.
+    let e = c
+        .try_get_matches_from(["app", "--example", "--example"])
+        .unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::ArgumentConflict);
+
+    // default_missing_value implies 0..=1 and distinguishes omitted vs bare flag.
+    let color_cmd = Command::new("ls").arg(
+        Arg::new("color")
+            .long("color")
+            .value_parser(ValueParser::possible(&["auto", "always", "never"]))
+            .default_value("auto")
+            .default_missing_value("always"),
+    );
+    let m = color_cmd.get_matches_from(["ls"]);
+    assert_eq!(m.get_one::<String>("color"), Some("auto".to_string()));
+    assert_eq!(m.value_source("color"), Some(ValueSource::DefaultValue));
+
+    let m = color_cmd.get_matches_from(["ls", "--color"]);
+    assert_eq!(m.get_one::<String>("color"), Some("always".to_string()));
+    assert_eq!(m.value_source("color"), Some(ValueSource::CommandLine));
+
+    let m = color_cmd.get_matches_from(["ls", "--color", "never"]);
+    assert_eq!(m.get_one::<String>("color"), Some("never".to_string()));
+
+    // require_equals with optional value avoids swallowing a positional; with required value
+    // rejects missing '='.
+    let eq_cmd = Command::new("eq")
+        .arg(
+            Arg::new("fmt")
+                .short('f')
+                .long("format")
+                .num_args(0..=1)
+                .require_equals(true),
+        )
+        .arg(Arg::new("all").short('a').action(ArgAction::SetTrue))
+        .arg(Arg::new("mode").long("mode").require_equals(true))
+        .arg(Arg::new("file"));
+
+    let eh = eq_cmd.render_help();
+    assert!(eh.contains("-f, --format[=<fmt>]"), "{}", eh.clone());
+    assert!(eh.contains("--mode=<mode>"), "{}", eh.clone());
+
+    let m = eq_cmd.get_matches_from(["eq", "--format", "in.txt"]);
+    assert!(m.contains_id("fmt"));
+    assert_eq!(m.get_one::<String>("fmt"), None);
+    assert_eq!(m.get_one::<String>("file"), Some("in.txt".to_string()));
+
+    let m = eq_cmd.get_matches_from(["eq", "--format=json", "in.txt"]);
+    assert_eq!(m.get_one::<String>("fmt"), Some("json".to_string()));
+    assert_eq!(m.get_one::<String>("file"), Some("in.txt".to_string()));
+
+    // Short bundled flag after require_equals optional-value short option.
+    let m = eq_cmd.get_matches_from(["eq", "-fa", "in.txt"]);
+    assert!(m.contains_id("fmt"));
+    assert_eq!(m.get_one::<String>("fmt"), None);
+    assert!(m.get_flag("all"));
+    assert_eq!(m.get_one::<String>("file"), Some("in.txt".to_string()));
+
+    let m = eq_cmd.get_matches_from(["eq", "-f=yaml"]);
+    assert_eq!(m.get_one::<String>("fmt"), Some("yaml".to_string()));
+
+    let e = eq_cmd
+        .try_get_matches_from(["eq", "--mode", "fast"])
+        .unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::NoEquals);
+    let m = eq_cmd.get_matches_from(["eq", "--mode=fast"]);
+    assert_eq!(m.get_one::<String>("mode"), Some("fast".to_string()));
+
+    // Edge cases: num_args(0) rejects inline '=val' and renders no placeholder;
+    // require_equals on multi-value options only uses '=' before the first placeholder.
+    let edge_cmd = Command::new("edge")
+        .arg(Arg::new("zero").long("zero").num_args(0))
+        .arg(
+            Arg::new("pair")
+                .long("pair")
+                .num_args(2)
+                .require_equals(true),
+        )
+        .arg(
+            Arg::new("kv")
+                .long("kv")
+                .value_names(&["K", "V"])
+                .require_equals(true),
+        );
+    let edh = edge_cmd.render_help();
+    assert!(edh.contains("--zero  ") && !edh.contains("--zero <"), "{}", edh.clone());
+    assert!(edh.contains("--pair=<pair> <pair>"), "{}", edh.clone());
+    assert!(edh.contains("--kv=<K> <V>"), "{}", edh.clone());
+
+    let m = edge_cmd.get_matches_from(["edge", "--zero"]);
+    assert!(m.contains_id("zero"));
+    let e = edge_cmd
+        .try_get_matches_from(["edge", "--zero=x"])
+        .unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::TooManyValues);
+}

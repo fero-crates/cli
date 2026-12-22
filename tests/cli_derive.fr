@@ -277,3 +277,94 @@ fn flatten_and_optional_subcommand() {
     assert_eq!(s2.net.host, "0.0.0.0");
     assert_eq!(s2.cmd, Some(Cmd::Clean));
 }
+
+#[derive(Parser, Debug, PartialEq)]
+#[command(name = "ex")]
+struct OptValCli {
+    #[arg(long, value_name = "NAME")]
+    example: Option<Option<String>>,
+    #[arg(long)]
+    port: Option<Option<u16>>,
+    #[arg(long, default_value = "auto", default_missing_value = "always")]
+    color: String,
+    #[arg(long, require_equals)]
+    format: Option<Option<String>>,
+    #[arg(long, num_args = 2)]
+    pair: Vec<String>,
+    #[arg(long, num_args = 1..=2)]
+    tags: Vec<String>,
+    #[arg(short)]
+    p: Option<String>,
+    path: Option<String>,
+    #[arg(last)]
+    args: Vec<String>,
+}
+
+#[test]
+fn optional_value_and_new_arg_attrs_derive() {
+    let h = OptValCli::command().render_help();
+    assert!(h.contains("--example [<NAME>]"), "{}", h.clone());
+    assert!(h.contains("--port [<PORT>]"), "{}", h.clone());
+    assert!(h.contains("--format[=<FORMAT>]"), "{}", h.clone());
+    assert!(h.contains("--pair <PAIR> <PAIR>"), "{}", h.clone());
+
+    // Omitted
+    let c = OptValCli::try_parse_from(["ex"]).unwrap();
+    assert_eq!(c.example, None);
+    assert_eq!(c.port, None);
+    assert_eq!(c.color, "auto");
+    assert_eq!(c.format, None);
+
+    // Given without value (at end, before flag, before "--")
+    let c = OptValCli::try_parse_from(["ex", "--example"]).unwrap();
+    assert_eq!(c.example, Some(None));
+
+    let c =
+        OptValCli::try_parse_from(["ex", "--example", "-p", "pkg", "--color", "--", "a"]).unwrap();
+    assert_eq!(c.example, Some(None));
+    assert_eq!(c.p, Some("pkg".to_string()));
+    assert_eq!(c.color, "always");
+    assert_eq!(c.args, vec!["a".to_string()]);
+
+    let c = OptValCli::try_parse_from(["ex", "mydir", "--example"]).unwrap();
+    assert_eq!(c.path, Some("mydir".to_string()));
+    assert_eq!(c.example, Some(None));
+
+    // Given with value
+    let c = OptValCli::try_parse_from([
+        "ex",
+        "--example",
+        "hello",
+        "--port",
+        "8080",
+        "--color=never",
+    ])
+    .unwrap();
+    assert_eq!(c.example, Some(Some("hello".to_string())));
+    assert_eq!(c.port, Some(Some(8080)));
+    assert_eq!(c.color, "never");
+
+    // Typed Option<Option<u16>> validates values when present and accepts bare flag
+    let c = OptValCli::try_parse_from(["ex", "--port"]).unwrap();
+    assert_eq!(c.port, Some(None));
+    let e = OptValCli::try_parse_from(["ex", "--port", "nope"]).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::InvalidValue);
+
+    // require_equals on Option<Option<String>> leaves positional untouched
+    let c = OptValCli::try_parse_from(["ex", "--format", "mydir"]).unwrap();
+    assert_eq!(c.format, Some(None));
+    assert_eq!(c.path, Some("mydir".to_string()));
+
+    let c = OptValCli::try_parse_from(["ex", "--format=json", "mydir"]).unwrap();
+    assert_eq!(c.format, Some(Some("json".to_string())));
+    assert_eq!(c.path, Some("mydir".to_string()));
+
+    // num_args = 2 and num_args = 1..=2 (range syntax in #[arg])
+    let c = OptValCli::try_parse_from(["ex", "--pair", "k", "v", "--tags", "t1", "t2"]).unwrap();
+    assert_eq!(c.pair, vec!["k".to_string(), "v".to_string()]);
+    assert_eq!(c.tags, vec!["t1".to_string(), "t2".to_string()]);
+    let c = OptValCli::try_parse_from(["ex", "--tags", "only"]).unwrap();
+    assert_eq!(c.tags, vec!["only".to_string()]);
+    let e = OptValCli::try_parse_from(["ex", "--pair", "only_one"]).unwrap_err();
+    assert_eq!(e.kind(), ErrorKind::WrongNumberOfValues);
+}

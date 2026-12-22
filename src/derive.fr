@@ -25,12 +25,13 @@
 //!
 //! A field's type determines what kind of argument it is:
 //!
-//! | Type        | Argument                                                      |
-//! |-------------|---------------------------------------------------------------|
-//! | `bool`      | a flag ([`ArgAction::SetTrue`](super::ArgAction::SetTrue))    |
-//! | `Option<T>` | optional                                                      |
-//! | `Vec<T>`    | any number of values ([`ArgAction::Append`](super::ArgAction::Append)) |
-//! | other `T`   | required, unless it has a `default_value`                     |
+//! | Type               | Argument                                                      |
+//! |--------------------|---------------------------------------------------------------|
+//! | `bool`             | a flag ([`ArgAction::SetTrue`](super::ArgAction::SetTrue))    |
+//! | `Option<T>`        | optional                                                      |
+//! | `Option<Option<T>>`| optional option with an optional value (`num_args(0..=1)`): `None` when omitted, `Some(None)` when given without a value, `Some(Some(v))` when given with a value |
+//! | `Vec<T>`           | any number of values ([`ArgAction::Append`](super::ArgAction::Append)) |
+//! | other `T`          | required, unless it has a `default_value`                     |
 //!
 //! Each argument's values are parsed as its `T` while the command line is
 //! read ([`ValueParser::of::<T>()`](super::ValueParser::of), with `T`'s
@@ -57,10 +58,10 @@
 //! `#[arg(...)]` on a field:
 //! - `short` (the field name's first letter) or `short = 'c'`; `long` (the field name in
 //!   kebab-case) or `long = "name"`;
-//! - `help`, `long_help`, `default_value`, `required`, `value_name` (default: the field name in
-//!   capitals), `env`, `alias`, `short_alias`, `hide`, `conflicts_with`, `requires`, `global`,
-//!   `value_delimiter`, `last`, `allow_hyphen_values`, `id`: as the [`Arg`](super::Arg) methods of
-//!   the same names;
+//! - `help`, `long_help`, `default_value`, `default_missing_value`, `num_args`, `require_equals`,
+//!   `required`, `value_name` (default: the field name in capitals), `env`, `alias`, `short_alias`,
+//!   `hide`, `conflicts_with`, `requires`, `global`, `value_delimiter`, `last`,
+//!   `allow_hyphen_values`, `id`: as the [`Arg`](super::Arg) methods of the same names;
 //! - `action = ArgAction::Count` (or another [`ArgAction`](super::ArgAction));
 //! - `value_enum`: the field's type is a `ValueEnum`, whose names are the possible values;
 //! - `skip`: not an argument; the field is `Default::default()`.
@@ -182,6 +183,23 @@ impl FromAttrValue for ActionCode {
     }
 }
 
+// #[arg(num_args = ...)]: a count (2) or range (0..=1, 1..).
+struct NumArgsCode(String, i32);
+
+impl FromAttrValue for NumArgsCode {
+    fn from_value(v: &AttrValue) -> Option<NumArgsCode> {
+        match v {
+            AttrValue::Int(n, p) if *n >= 0 => Some(NumArgsCode(format!("{}usize", n), *p)),
+            AttrValue::Other(t, p) => Some(NumArgsCode(t.clone(), *p)),
+            _ => None,
+        }
+    }
+
+    fn expected() -> &'static str {
+        "a number or range (e.g. 2 or 0..=1)"
+    }
+}
+
 // #[command(...)] on a type or a variant.
 struct CommandAttrs {
     name: Option<String>,
@@ -238,6 +256,9 @@ struct ArgAttrs {
     help: Option<String>,
     long_help: Option<String>,
     default_value: Option<String>,
+    default_missing_value: Option<String>,
+    num_args: Option<NumArgsCode>,
+    require_equals: bool,
     required: bool,
     value_name: Option<String>,
     env: Option<String>,
@@ -264,6 +285,9 @@ impl FromAttrs for ArgAttrs {
             help: a.get::<Option<String>>("help")?,
             long_help: a.get::<Option<String>>("long_help")?,
             default_value: a.get::<Option<String>>("default_value")?,
+            default_missing_value: a.get::<Option<String>>("default_missing_value")?,
+            num_args: a.get::<Option<NumArgsCode>>("num_args")?,
+            require_equals: a.get::<bool>("require_equals")?,
             required: a.get::<bool>("required")?,
             value_name: a.get::<Option<String>>("value_name")?,
             env: a.get::<Option<String>>("env")?,
@@ -351,6 +375,7 @@ fn split_doc(doc: &Option<String>) -> (Option<String>, Option<String>) {
 enum Shape {
     Flag,
     Optional(TypeRef),
+    OptionalValue(TypeRef),
     Many(TypeRef),
     One(TypeRef),
 }
@@ -362,7 +387,14 @@ fn shape(t: &TypeRef) -> Shape {
     let args = t.args();
     if args.len() == 1 {
         match t.last_name() {
-            Some("Option") => return Shape::Optional(args[0].clone()),
+            Some("Option") => {
+                let inner = &args[0];
+                let inner_args = inner.args();
+                if inner_args.len() == 1 && inner.last_name() == Some("Option") {
+                    return Shape::OptionalValue(inner_args[0].clone());
+                }
+                return Shape::Optional(inner.clone());
+            }
             Some("Vec") => return Shape::Many(args[0].clone()),
             _ => {}
         }
@@ -461,11 +493,17 @@ fn arg_code(f: &Field, aa: &ArgAttrs, s: &Shape) -> Result<Code, Error> {
             None
         }
         Shape::Optional(t) => Some(t.clone()),
+        Shape::OptionalValue(t) => {
+            if aa.num_args.is_none() {
+                a = quote! { #a.num_args(0..=1) };
+            }
+            Some(t.clone())
+        }
         Shape::Many(t) => {
             if aa.action.is_none() {
                 a = quote! { #a.action(::cli::ArgAction::Append) };
             }
-            if aa.short.is_none() && aa.long.is_none() {
+            if aa.short.is_none() && aa.long.is_none() && aa.num_args.is_none() {
                 a = quote! { #a.num_args(1..) };
             }
             Some(t.clone())
@@ -494,6 +532,16 @@ fn arg_code(f: &Field, aa: &ArgAttrs, s: &Shape) -> Result<Code, Error> {
     }
     if let Some(v) = &aa.default_value {
         a = quote! { #a.default_value(#v) };
+    }
+    if let Some(v) = &aa.default_missing_value {
+        a = quote! { #a.default_missing_value(#v) };
+    }
+    if let Some(na) = &aa.num_args {
+        let x = Code::spanned(na.0.as_str(), na.1);
+        a = quote! { #a.num_args(#x) };
+    }
+    if aa.require_equals {
+        a = quote! { #a.require_equals(true) };
     }
     // (clap's default value name: the field's in capitals.)
     match &aa.value_name {
@@ -592,6 +640,9 @@ fn field_values(fields: &[Field]) -> Result<Vec<Code>, Error> {
                     match s {
                         Shape::Flag => quote! { m.get_flag(#id) },
                         Shape::Optional(t) => quote! { ::cli::derive::one::<#t>(m, #id)? },
+                        Shape::OptionalValue(t) => {
+                            quote! { ::cli::derive::optional_value::<#t>(m, #id)? }
+                        }
                         Shape::Many(t) => quote! { ::cli::derive::many::<#t>(m, #id)? },
                         Shape::One(t) => quote! { ::cli::derive::required::<#t>(m, #id)? },
                     }
@@ -1012,6 +1063,56 @@ pub fn one<T: std::str::FromStr>(
             None => Ok(None),
             Some(v) => match v.parse::<T>() {
                 Ok(x) => Ok(Some(x)),
+                Err(_) => Err(super::Error::raw(
+                    super::ErrorKind::ValueValidation,
+                    format_args!("invalid value '{}' for '{}'", v, id),
+                )),
+            },
+        },
+    }
+}
+
+/// Returns whether the argument `id` was given, and its first value
+/// converted to `T` if one was provided.
+///
+/// The code generated by the derives calls this for an `Option<Option<T>>`
+/// field (`None` when omitted, `Some(None)` when given without a value,
+/// `Some(Some(v))` when given with a value); it is not meant to be called
+/// directly.
+///
+/// # Errors
+///
+/// Returns an error of kind
+/// [`ErrorKind::ValueValidation`](super::ErrorKind::ValueValidation) if the
+/// value does not parse as `T`.
+///
+/// # Examples
+///
+/// ```
+/// use cli::{Arg, Command};
+///
+/// let cmd = Command::new("prog").arg(Arg::new("ex").long("example").num_args(0..=1));
+/// let m = cmd.get_matches_from(["prog"]);
+/// assert_eq!(cli::derive::optional_value::<String>(&m, "ex").unwrap(), None);
+/// let m = cmd.get_matches_from(["prog", "--example"]);
+/// assert_eq!(cli::derive::optional_value::<String>(&m, "ex").unwrap(), Some(None));
+/// let m = cmd.get_matches_from(["prog", "--example", "demo"]);
+/// assert_eq!(
+///     cli::derive::optional_value::<String>(&m, "ex").unwrap(),
+///     Some(Some("demo".to_string()))
+/// );
+/// ```
+#[doc(hidden)]
+pub fn optional_value<T: std::str::FromStr>(
+    m: &super::ArgMatches,
+    id: &str,
+) -> Result<Option<Option<T>>, super::Error> {
+    match m.get_raw(id) {
+        None => Ok(None),
+        Some(mut vs) => match vs.next() {
+            None => Ok(Some(None)),
+            Some(v) => match v.parse::<T>() {
+                Ok(x) => Ok(Some(Some(x))),
                 Err(_) => Err(super::Error::raw(
                     super::ErrorKind::ValueValidation,
                     format_args!("invalid value '{}' for '{}'", v, id),

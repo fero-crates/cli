@@ -671,6 +671,7 @@ pub struct Arg {
     long_help: Option<String>,
     required: bool,
     default: Vec<String>,
+    default_missing: Vec<String>,
     action: Option<ArgAction>,
     num_args: Option<ValueRange>,
     value_name: Option<String>,
@@ -685,6 +686,7 @@ pub struct Arg {
     parser: ValueParser,
     delimiter: Option<char>,
     hyphen_values: bool,
+    require_equals: bool,
     global: bool,
     last: bool,
 }
@@ -716,6 +718,7 @@ impl Arg {
             long_help: None,
             required: false,
             default: Vec::new(),
+            default_missing: Vec::new(),
             action: None,
             num_args: None,
             value_name: None,
@@ -730,6 +733,7 @@ impl Arg {
             parser: ValueParser::string(),
             delimiter: None,
             hyphen_values: false,
+            require_equals: false,
             global: false,
             last: false,
         }
@@ -854,6 +858,80 @@ impl Arg {
     /// ```
     pub fn default_value(mut self, v: &str) -> Self {
         self.default = vec![v.to_string()];
+        self
+    }
+
+    /// Sets the value used when the argument is given without a value.
+    ///
+    /// Unless [`Arg::num_args`] is set, this implies `num_args(0..=1)`, so
+    /// the option accepts either zero or one value. Combine with
+    /// [`Arg::default_value`] to distinguish an omitted option from one
+    /// given without a value.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cli::{Arg, Command, ValueSource};
+    ///
+    /// let cmd = Command::new("prog").arg(
+    ///     Arg::new("color")
+    ///         .long("color")
+    ///         .default_value("auto")
+    ///         .default_missing_value("always"),
+    /// );
+    ///
+    /// let m = cmd.get_matches_from(["prog"]);
+    /// assert_eq!(m.get_one::<String>("color"), Some("auto".to_string()));
+    /// assert_eq!(m.value_source("color"), Some(ValueSource::DefaultValue));
+    ///
+    /// let m = cmd.get_matches_from(["prog", "--color"]);
+    /// assert_eq!(m.get_one::<String>("color"), Some("always".to_string()));
+    /// assert_eq!(m.value_source("color"), Some(ValueSource::CommandLine));
+    ///
+    /// let m = cmd.get_matches_from(["prog", "--color", "never"]);
+    /// assert_eq!(m.get_one::<String>("color"), Some("never".to_string()));
+    /// ```
+    pub fn default_missing_value(mut self, v: &str) -> Self {
+        self.default_missing = vec![v.to_string()];
+        self
+    }
+
+    /// Requires `=` between the option name and its value (`--opt=val`, not
+    /// `--opt val`).
+    ///
+    /// When combined with `num_args(0..=1)` or [`Arg::default_missing_value`],
+    /// a bare `--opt` takes no value instead of consuming the following
+    /// positional argument. When a value is required (`min > 0`), omitting
+    /// `=` returns [`ErrorKind::NoEquals`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use cli::{Arg, Command, ErrorKind};
+    ///
+    /// let cmd = Command::new("prog")
+    ///     .arg(
+    ///         Arg::new("opt")
+    ///             .long("opt")
+    ///             .num_args(0..=1)
+    ///             .require_equals(true),
+    ///     )
+    ///     .arg(Arg::new("file"));
+    ///
+    /// let m = cmd.get_matches_from(["prog", "--opt", "a.txt"]);
+    /// assert!(m.contains_id("opt"));
+    /// assert_eq!(m.get_one::<String>("opt"), None);
+    /// assert_eq!(m.get_one::<String>("file"), Some("a.txt".to_string()));
+    ///
+    /// let m = cmd.get_matches_from(["prog", "--opt=fast", "a.txt"]);
+    /// assert_eq!(m.get_one::<String>("opt"), Some("fast".to_string()));
+    ///
+    /// let req = Command::new("prog").arg(Arg::new("n").long("n").require_equals(true));
+    /// let err = req.try_get_matches_from(["prog", "--n", "1"]).unwrap_err();
+    /// assert_eq!(err.kind(), ErrorKind::NoEquals);
+    /// ```
+    pub fn require_equals(mut self, yes: bool) -> Self {
+        self.require_equals = yes;
         self
     }
 
@@ -1266,7 +1344,9 @@ impl Arg {
         match self.num_args {
             Some(r) => r,
             None => {
-                if self.takes_value() {
+                if !self.default_missing.is_empty() && self.takes_value() {
+                    ValueRange { min: 0, max: 1 }
+                } else if self.takes_value() {
                     ValueRange { min: 1, max: 1 }
                 } else {
                     ValueRange { min: 0, max: 0 }
@@ -1275,24 +1355,40 @@ impl Arg {
         }
     }
 
-    // " <K> <V>", " <name>", " <x> <x>".
+    // " <K> <V>", "=<K> <V>", " <name>", " [<name>]", "[=<name>]", " <x> <x>".
     fn value_part(&self) -> String {
+        let r = self.range();
+        if r.max == 0 {
+            return String::new();
+        }
         if !self.value_names.is_empty() {
             let mut s = String::new();
-            for n in self.value_names.iter() {
-                let _ = std::fmt::write(&mut s, format_args!(" <{}>", n));
+            for (i, n) in self.value_names.iter().enumerate() {
+                let sep = if i == 0 && self.require_equals {
+                    "="
+                } else {
+                    " "
+                };
+                let _ = std::fmt::write(&mut s, format_args!("{}<{}>", sep, n));
             }
             return s;
         }
-        let r = self.range();
+        if r.min == 0 && r.max >= 1 {
+            if self.require_equals {
+                return format!("[=<{}>]", self.vname());
+            }
+            return format!(" [<{}>]", self.vname());
+        }
+        let first_sep = if self.require_equals { "=" } else { " " };
         if r.min == r.max && r.min > 1 {
             let mut s = String::new();
-            for _ in 0..r.min {
-                let _ = std::fmt::write(&mut s, format_args!(" <{}>", self.vname()));
+            for i in 0..r.min {
+                let sep = if i == 0 { first_sep } else { " " };
+                let _ = std::fmt::write(&mut s, format_args!("{}<{}>", sep, self.vname()));
             }
             return s;
         }
-        format!(" <{}>", self.vname())
+        format!("{}<{}>", first_sep, self.vname())
     }
 
     fn vname(&self) -> String {
@@ -1871,8 +1967,7 @@ pub enum ErrorKind {
     /// A word was taken as a subcommand, and the command has no such
     /// subcommand.
     InvalidSubcommand,
-    /// An option required `=` before its value (reserved; not currently
-    /// produced by the parser).
+    /// An option with [`Arg::require_equals`] was given without `=`.
     NoEquals,
     /// A value failed to convert to its field's type (made by the derive's
     /// generated code, or by [`Error::raw`]).
@@ -3598,12 +3693,27 @@ impl Scan {
                     let flag_str = format!("-{}", ch);
                     if a.takes_value() {
                         let rest: String = cs[k + 1..].iter().collect();
-                        let rest = if rest.starts_with('=') {
-                            rest[1..].to_string()
+                        let has_eq = rest.starts_with('=');
+                        if a.require_equals && !has_eq && !rest.is_empty() {
+                            self.take(
+                                c,
+                                a,
+                                None,
+                                &mut found,
+                                &mut used,
+                                prog,
+                                path,
+                                flag_str.as_str(),
+                            )?;
+                            continue;
+                        }
+                        let inline = if has_eq {
+                            Some(rest[1..].to_string())
+                        } else if !rest.is_empty() {
+                            Some(rest)
                         } else {
-                            rest
+                            None
                         };
-                        let inline = if !rest.is_empty() { Some(rest) } else { None };
                         self.take(
                             c,
                             a,
@@ -3971,16 +4081,49 @@ impl Scan {
                 let r = a.range();
                 let mut vals: Vec<String> = Vec::new();
                 match inline {
-                    Some(v) => vals.push(v),
-                    None => {
-                        while vals.len() < r.max && self.i < self.toks.len() {
-                            let n = self.toks[self.i].clone();
-                            if n.starts_with('-') && n.len() > 1 && !a.hyphen_values {
-                                break;
-                            }
-                            vals.push(n);
-                            self.i += 1;
+                    Some(v) => {
+                        if r.max == 0 {
+                            let msg = format!(
+                                "unexpected value '{}' for '{}' found; no more were expected\n",
+                                v,
+                                a.flag_name()
+                            );
+                            return Err(self.err(
+                                ErrorKind::TooManyValues,
+                                msg,
+                                Some(c.smart_usage(prog, path, u.as_slice())),
+                            ));
                         }
+                        vals.push(v);
+                    }
+                    None => {
+                        if a.require_equals {
+                            if r.min > 0 {
+                                let msg = format!(
+                                    "equal sign is needed when assigning values to '{}'\n",
+                                    a.err_name()
+                                );
+                                return Err(self.err(
+                                    ErrorKind::NoEquals,
+                                    msg,
+                                    Some(c.smart_usage(prog, path, u.as_slice())),
+                                ));
+                            }
+                        } else {
+                            while vals.len() < r.max && self.i < self.toks.len() {
+                                let n = self.toks[self.i].clone();
+                                if n.starts_with('-') && n.len() > 1 && !a.hyphen_values {
+                                    break;
+                                }
+                                vals.push(n);
+                                self.i += 1;
+                            }
+                        }
+                    }
+                }
+                if vals.is_empty() && r.min == 0 && !a.default_missing.is_empty() {
+                    for v in a.default_missing.iter() {
+                        vals.push(v.clone());
                     }
                 }
                 if vals.is_empty() && r.min > 0 && self.i < self.toks.len() {
@@ -4057,8 +4200,12 @@ impl Scan {
                     }
                 }
                 let _ = name;
-                for v in split {
-                    add_value(found, a, v);
+                if split.is_empty() {
+                    add_present(found, a);
+                } else {
+                    for v in split {
+                        add_value(found, a, v);
+                    }
                 }
             }
         }
@@ -4067,6 +4214,22 @@ impl Scan {
         }
         Ok(())
     }
+}
+
+fn add_present(found: &mut Vec<Matched>, a: &Arg) {
+    for m in found.iter_mut() {
+        if m.id == a.id {
+            m.count += 1;
+            return;
+        }
+    }
+    found.push(Matched {
+        id: a.id.clone(),
+        values: Vec::new(),
+        count: 1,
+        source: ValueSource::CommandLine,
+        flag: None,
+    });
 }
 
 fn add_value(found: &mut Vec<Matched>, a: &Arg, v: String) {
