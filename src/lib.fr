@@ -1632,9 +1632,8 @@ impl ArgMatches {
     /// assert_eq!(m.try_get_one::<u16>("missing").unwrap(), None);
     /// ```
     pub fn try_get_one<T: FromStr>(&self, id: &str) -> Result<Option<T>, MatchesError> {
-        let m = match self.find(id) {
-            Some(m) => m,
-            None => return Ok(None),
+        let Some(m) = self.find(id) else {
+            return Ok(None);
         };
         match m.flag {
             Some(f) => {
@@ -3622,42 +3621,39 @@ impl Scan {
                 let (name, inline) = body.find('=').map_or((body, None), |k| {
                     (&body[0..k], Some(body[k + 1..].to_string()))
                 });
-                let a = match c.find_long(name) {
-                    Some(a) => a,
-                    None => {
-                        let mut longs: Vec<String> = Vec::new();
-                        for x in c.args.iter() {
-                            if let Some(l) = &x.long {
-                                longs.push(l.clone());
+                let Some(a) = c.find_long(name) else {
+                    let mut longs: Vec<String> = Vec::new();
+                    for x in c.args.iter() {
+                        if let Some(l) = &x.long {
+                            longs.push(l.clone());
+                        }
+                    }
+                    let mut msg = format!("unexpected argument '{}' found\n", t);
+                    let mut u = used.clone();
+                    match suggest(name, longs.as_slice()) {
+                        Some(s) => {
+                            let _ = std::fmt::write(
+                                &mut msg,
+                                format_args!("\n  tip: a similar argument exists: '--{}'\n", s),
+                            );
+                            if let Some(x) = c.find_long(s.as_str()) {
+                                u.push(x.id.clone());
                             }
                         }
-                        let mut msg = format!("unexpected argument '{}' found\n", t);
-                        let mut u = used.clone();
-                        match suggest(name, longs.as_slice()) {
-                            Some(s) => {
+                        None => {
+                            if !pos.is_empty() {
                                 let _ = std::fmt::write(
                                     &mut msg,
-                                    format_args!("\n  tip: a similar argument exists: '--{}'\n", s),
+                                    format_args!("\n  tip: to pass '{}' as a value, use '-- {}'\n", t, t),
                                 );
-                                if let Some(x) = c.find_long(s.as_str()) {
-                                    u.push(x.id.clone());
-                                }
-                            }
-                            None => {
-                                if !pos.is_empty() {
-                                    let _ = std::fmt::write(
-                                        &mut msg,
-                                        format_args!("\n  tip: to pass '{}' as a value, use '-- {}'\n", t, t),
-                                    );
-                                }
                             }
                         }
-                        return Err(self.err(
-                            ErrorKind::UnknownArgument,
-                            msg,
-                            Some(c.smart_usage(prog, path, u.as_slice())),
-                        ));
                     }
+                    return Err(self.err(
+                        ErrorKind::UnknownArgument,
+                        msg,
+                        Some(c.smart_usage(prog, path, u.as_slice())),
+                    ));
                 };
                 self.take(c, a, inline, &mut found, &mut used, prog, path, t.as_str())?;
                 continue;
@@ -3670,25 +3666,22 @@ impl Scan {
                 let cs: Vec<char> = t[1..].chars().collect();
                 for k in 0..cs.len() {
                     let ch = cs[k];
-                    let a = match c.find_short(ch) {
-                        Some(a) => a,
-                        None => {
-                            let mut msg = format!("unexpected argument '-{}' found\n", ch);
-                            if !pos.is_empty() {
-                                let _ = std::fmt::write(
-                                    &mut msg,
-                                    format_args!(
+                    let Some(a) = c.find_short(ch) else {
+                        let mut msg = format!("unexpected argument '-{}' found\n", ch);
+                        if !pos.is_empty() {
+                            let _ = std::fmt::write(
+                                &mut msg,
+                                format_args!(
                                         "\n  tip: to pass '-{}' as a value, use '-- -{}'\n",
                                         ch, ch
                                     ),
-                                );
-                            }
-                            return Err(self.err(
-                                ErrorKind::UnknownArgument,
-                                msg,
-                                Some(c.full_usage(prog, path)),
-                            ));
+                            );
                         }
+                        return Err(self.err(
+                            ErrorKind::UnknownArgument,
+                            msg,
+                            Some(c.full_usage(prog, path)),
+                        ));
                     };
                     let flag_str = format!("-{}", ch);
                     if a.takes_value() {

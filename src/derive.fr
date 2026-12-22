@@ -458,9 +458,8 @@ fn arg_code(f: &Field, aa: &ArgAttrs, s: &Shape) -> Result<Code, Error> {
             a = quote! { #a.short(#ch) };
         }
         Some(Spec::Given(g)) => {
-            let ch = match g.chars().next() {
-                Some(x) => x,
-                None => return Err(Error::at(f, "short needs a character")),
+            let Some(ch) = g.chars().next() else {
+                return Err(Error::at(f, "short needs a character"));
             };
             a = quote! { #a.short(#ch) };
         }
