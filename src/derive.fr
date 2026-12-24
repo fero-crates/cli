@@ -763,7 +763,7 @@ fn new_command(name: Code, settings: Code) -> Code {
 /// Derives [`Parser`](super::Parser) and the traits it needs for a struct
 /// whose fields are a program's arguments.
 ///
-/// See the [module docs](self) for the attributes it takes.
+/// Configure the command and fields with `#[command(...)]` and `#[arg(...)]` attributes.
 ///
 /// # Examples
 ///

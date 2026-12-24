@@ -153,7 +153,7 @@ fn typed() -> Command {
         .arg(
             Arg::new("n")
                 .short('n')
-                .value_parser(cli::value_parser::<u16>()),
+                .value_parser(ValueParser::of::<u16>()),
         )
         .arg(
             Arg::new("w")

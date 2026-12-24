@@ -78,7 +78,8 @@
 //! assert_eq!(cli.files, vec!["a.txt".to_string(), "b.txt".to_string()]);
 //! ```
 //!
-//! See the [`derive`] module for the attributes the derives take.
+//! See [`Parser`], [`Args`], [`Subcommand`], and [`ValueEnum`] for the
+//! attributes the derives take.
 //!
 //! # Help, version and errors
 //!
@@ -281,8 +282,8 @@ where
 /// How an argument's values are checked and converted while the command
 /// line is parsed.
 ///
-/// [`ValueParser::of`] (or [`value_parser`]) makes the parser of a type
-/// from its [`FromStr`]: a value that does not parse produces an
+/// [`ValueParser::of`] makes the parser of a type from its `FromStr`: a value
+/// that does not parse produces an
 /// [`ErrorKind::InvalidValue`] error with the `FromStr` error's text, and
 /// [`ArgMatches::get_one`] returns it as that type. Other constructors check
 /// ranges or a list of possible values. An argument without a parser takes
@@ -339,7 +340,7 @@ impl ValueParser {
         }
     }
 
-    /// Accepts values that parse as `T` with its [`FromStr`];
+    /// Accepts values that parse as `T` with its `FromStr`;
     /// [`ArgMatches::get_one`] returns them as `T`.
     ///
     /// A value that does not parse is an [`ErrorKind::InvalidValue`] error
@@ -587,29 +588,6 @@ impl Debug for ValueParser {
             .field("possible", &self.possible)
             .finish()
     }
-}
-
-/// Returns the [`ValueParser`] of `T`, made with its [`FromStr`] (shorthand
-/// for [`ValueParser::of`]).
-///
-/// # Examples
-///
-/// ```
-/// use cli::{Arg, Command, value_parser};
-///
-/// let cmd = Command::new("prog").arg(
-///     Arg::new("port")
-///         .long("port")
-///         .value_parser(value_parser::<u16>()),
-/// );
-/// let m = cmd.get_matches_from(["prog", "--port", "80"]);
-/// assert_eq!(m.get_one::<u16>("port"), Some(80));
-/// ```
-pub fn value_parser<T: FromStr>() -> ValueParser
-where
-    T::Err: Display,
-{
-    ValueParser::of::<T>()
 }
 
 // The bounds clap checks for the 8-, 16- and 32-bit integer types (named
@@ -1531,7 +1509,7 @@ struct Matched {
 /// Values are looked up by the argument's id. They have been checked by
 /// the argument's [`ValueParser`] as the command line was read, and are
 /// kept as the strings given; [`ArgMatches::get_one`] converts them to the
-/// type asked for with its [`FromStr`].
+/// type asked for with its `FromStr`.
 ///
 /// # Examples
 ///
@@ -1577,7 +1555,7 @@ impl ArgMatches {
     /// command line was parsed (a value that does not parse is an error
     /// then, with the parser's message); `T` is the parser's type, as
     /// [`ValueParser::of::<T>()`](ValueParser::of) gives, or another one
-    /// the value converts to with [`FromStr`] (`String` for any).
+    /// the value converts to with `FromStr` (`String` for any).
     ///
     /// # Panics
     ///
@@ -1618,7 +1596,7 @@ impl ArgMatches {
     /// # Errors
     ///
     /// Returns a [`MatchesError`] when the value does not convert to `T`
-    /// with its [`FromStr`].
+    /// with its `FromStr`.
     ///
     /// # Examples
     ///
@@ -2009,7 +1987,7 @@ pub enum ErrorKind {
 /// [`Parser::try_parse_from`]. Parse errors format the error message, a
 /// usage line, and a pointer to `--help`. [`Error::exit`] prints help or
 /// version text to stdout (exit code 0) and errors to stderr (exit code 2);
-/// the [`Display`] form is the same text without the final newline.
+/// the `Display` form is the same text without the final newline.
 ///
 /// # Examples
 ///
@@ -2601,7 +2579,7 @@ impl Command {
         self.name.as_str()
     }
 
-    /// Parses the program's arguments ([`std::env::args`]).
+    /// Parses the program's arguments (`std::env::args`).
     ///
     /// On an error, or for `--help` or `--version`, it prints the text
     /// and exits (see [`Error::exit`]).
@@ -2646,7 +2624,7 @@ impl Command {
         }
     }
 
-    /// Parses the program's arguments ([`std::env::args`]), returning an
+    /// Parses the program's arguments (`std::env::args`), returning an
     /// error instead of exiting.
     ///
     /// # Errors
@@ -3178,6 +3156,7 @@ fn suggest(word: &str, candidates: &[String]) -> Option<String> {
 
 // --- Derives (clap's derive API) ---------------------------------------------
 
+#[doc(hidden)]
 pub mod derive;
 pub use self::derive::{Args, Parser, Subcommand, ValueEnum};
 
@@ -3246,7 +3225,7 @@ pub trait FromArgMatches: Sized {
 /// Parses command-line arguments into a struct.
 ///
 /// It is implemented with `#[derive(Parser)]` on a struct whose fields
-/// are the arguments; see the [`derive`] module for the attributes.
+/// are the arguments (configured via `#[command(...)]` and `#[arg(...)]`).
 ///
 /// # Examples
 ///
@@ -3274,7 +3253,7 @@ pub trait FromArgMatches: Sized {
 /// assert_eq!(cli.files.len(), 2);
 /// ```
 pub trait Parser: FromArgMatches + CommandFactory {
-    /// Parses the program's arguments ([`std::env::args`]).
+    /// Parses the program's arguments (`std::env::args`).
     ///
     /// On an error, or for `--help` or `--version`, it prints the text
     /// and exits (see [`Error::exit`]).
@@ -3297,7 +3276,7 @@ pub trait Parser: FromArgMatches + CommandFactory {
         Self::parse_from(std::env::args())
     }
 
-    /// Parses the program's arguments ([`std::env::args`]), returning an
+    /// Parses the program's arguments (`std::env::args`), returning an
     /// error instead of exiting.
     ///
     /// # Errors
@@ -3508,8 +3487,8 @@ pub trait Subcommand: FromArgMatches {
 ///
 /// `#[derive(ValueEnum)]` implements it on an enum of unit variants, named
 /// in kebab-case (`SlowAndSafe` is `slow-and-safe`) or by
-/// `#[value(name = "...")]`. The derive also implements [`FromStr`] and
-/// [`Display`] with those names. With `#[arg(value_enum)]` on a field of
+/// `#[value(name = "...")]`. The derive also implements `FromStr` and
+/// `Display` with those names. With `#[arg(value_enum)]` on a field of
 /// the type, the names are the argument's possible values.
 ///
 /// # Examples
