@@ -1,0 +1,121 @@
+//! Demonstrates nested subcommands, global flags, environment variables,
+//! `conflicts_with`, and `requires`.
+
+use cli::{Arg, ArgAction, Command};
+
+fn build_cli() -> Command {
+    Command::new("git-demo")
+        .version("0.2.0")
+        .about("A git-style CLI with nested subcommands and argument relations")
+        .arg(
+            Arg::new("verbose")
+                .short('v')
+                .long("verbose")
+                .action(ArgAction::Count)
+                .global(true)
+                .help("Increase verbosity across all subcommands"),
+        )
+        .arg(
+            Arg::new("repo")
+                .short('C')
+                .long("repo")
+                .env("GIT_DEMO_REPO")
+                .default_value(".")
+                .global(true)
+                .help("Repository directory"),
+        )
+        .subcommand(
+            Command::new("commit")
+                .about("Record changes to the repository")
+                .arg(
+                    Arg::new("message")
+                        .short('m')
+                        .long("message")
+                        .conflicts_with("amend")
+                        .help("Commit message"),
+                )
+                .arg(
+                    Arg::new("amend")
+                        .long("amend")
+                        .action(ArgAction::SetTrue)
+                        .conflicts_with("message")
+                        .help("Amend the previous commit"),
+                )
+                .arg(
+                    Arg::new("signoff")
+                        .short('s')
+                        .long("signoff")
+                        .action(ArgAction::SetTrue)
+                        .requires("author")
+                        .help("Add a Signed-off-by trailer (requires --author or GIT_DEMO_AUTHOR)"),
+                )
+                .arg(
+                    Arg::new("author")
+                        .long("author")
+                        .env("GIT_DEMO_AUTHOR")
+                        .help("Author identity"),
+                ),
+        )
+        .subcommand(
+            Command::new("remote")
+                .about("Manage set of tracked repositories")
+                .subcommand_required(true)
+                .subcommand(
+                    Command::new("add")
+                        .about("Add a remote named <name> for <url>")
+                        .arg(Arg::new("name").required(true))
+                        .arg(Arg::new("url").required(true)),
+                )
+                .subcommand(
+                    Command::new("remove")
+                        .about("Remove the remote named <name>")
+                        .arg(Arg::new("name").required(true)),
+                ),
+        )
+}
+
+fn main() {
+    let matches = build_cli().get_matches();
+    let repo: String = matches.get_one("repo").unwrap();
+    let verbose = matches.get_count("verbose");
+
+    match matches.subcommand() {
+        Some(("commit", sub)) => {
+            println!(
+                "commit in {} (v={}): message={:?} amend={} signoff={} author={:?}",
+                repo,
+                verbose,
+                sub.get_one::<String>("message"),
+                sub.get_flag("amend"),
+                sub.get_flag("signoff"),
+                sub.get_one::<String>("author"),
+            );
+        }
+        Some(("remote", sub)) => match sub.subcommand() {
+            Some(("add", add)) => {
+                println!(
+                    "remote add in {} (v={}): {} -> {}",
+                    repo,
+                    verbose,
+                    add.get_one::<String>("name").unwrap(),
+                    add.get_one::<String>("url").unwrap(),
+                );
+            }
+            Some(("remove", rm)) => {
+                println!(
+                    "remote remove in {} (v={}): {}",
+                    repo,
+                    verbose,
+                    rm.get_one::<String>("name").unwrap(),
+                );
+            }
+            _ => {}
+        },
+        _ => {
+            println!(
+                "repo={} (v={}); pass --help or 'help remote add' for usage",
+                repo, verbose
+            );
+        }
+    }
+}

@@ -1,0 +1,60 @@
+//! Demonstrates the builder API with flags, counters, typed value parsers,
+//! delimiters, and defaults.
+
+use cli::{Arg, ArgAction, Command, ValueParser};
+
+fn main() {
+    let matches = Command::new("builder-demo")
+        .version("1.0.0")
+        .about("Demonstrates the cli builder API")
+        .arg(
+            Arg::new("host")
+                .long("host")
+                .default_value("127.0.0.1")
+                .help("Interface address to bind"),
+        )
+        .arg(
+            Arg::new("port")
+                .short('p')
+                .long("port")
+                .default_value("8080")
+                .value_parser(ValueParser::u64_range(1, 65535))
+                .help("Port number (1..=65535)"),
+        )
+        .arg(
+            Arg::new("verbose")
+                .short('v')
+                .long("verbose")
+                .action(ArgAction::Count)
+                .help("Increase verbosity (-v, -vv, -vvv)"),
+        )
+        .arg(
+            Arg::new("dry_run")
+                .long("dry-run")
+                .action(ArgAction::SetTrue)
+                .help("Validate settings without starting"),
+        )
+        .arg(
+            Arg::new("tags")
+                .short('t')
+                .long("tag")
+                .action(ArgAction::Append)
+                .value_delimiter(',')
+                .help("Comma-separated tags"),
+        )
+        .get_matches();
+
+    let host: String = matches.get_one("host").unwrap();
+    let port: u16 = matches.get_one("port").unwrap();
+    let verbose = matches.get_count("verbose");
+    let dry_run = matches.get_flag("dry_run");
+    let tags: Vec<String> = match matches.try_get_many::<String>("tags") {
+        Ok(Some(iter)) => iter.collect(),
+        _ => Vec::new(),
+    };
+
+    println!("address: {}:{}", host, port);
+    println!("verbosity: {}", verbose);
+    println!("dry_run: {}", dry_run);
+    println!("tags: {:?}", tags);
+}

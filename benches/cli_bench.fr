@@ -1,0 +1,123 @@
+use std::bench::{Bencher, black_box};
+
+use cli::{Arg, ArgAction, Command, Parser, Subcommand, ValueEnum, ValueParser};
+
+#[derive(ValueEnum, Clone, Debug)]
+enum Mode {
+    Debug,
+    Release,
+}
+
+#[derive(Subcommand, Debug)]
+enum BenchSub {
+    Build {
+        #[arg(long, value_enum, default_value = "debug")]
+        mode: Mode,
+        #[arg(short, long, default_value = "4")]
+        jobs: u16,
+        files: Vec<String>,
+    },
+}
+
+#[derive(Parser, Debug)]
+#[command(name = "benchtool", version = "1.0")]
+struct BenchCli {
+    #[arg(short, long, action = cli::ArgAction::Count, global)]
+    verbose: u8,
+    #[command(subcommand)]
+    cmd: BenchSub,
+}
+
+fn sample_command() -> Command {
+    Command::new("tool")
+        .version("1.0.0")
+        .about("Sample command for benchmarking")
+        .arg(
+            Arg::new("verbose")
+                .short('v')
+                .long("verbose")
+                .action(ArgAction::Count)
+                .global(true)
+                .help("Increase verbosity"),
+        )
+        .arg(
+            Arg::new("port")
+                .short('p')
+                .long("port")
+                .default_value("8080")
+                .value_parser(ValueParser::u64_range(1, 65535))
+                .help("TCP port"),
+        )
+        .arg(
+            Arg::new("tag")
+                .short('t')
+                .long("tag")
+                .action(ArgAction::Append)
+                .value_delimiter(',')
+                .help("Comma-separated tags"),
+        )
+        .arg(Arg::new("input").help("Input path"))
+        .subcommand(
+            Command::new("build")
+                .about("Compile project artifacts")
+                .arg(
+                    Arg::new("profile")
+                        .long("profile")
+                        .default_value("debug")
+                        .value_parser(ValueParser::possible(&["debug", "release"])),
+                )
+                .arg(Arg::new("targets").num_args(0..)),
+        )
+}
+
+#[bench]
+fn bench_parse_builder(b: &mut Bencher) {
+    let cmd = sample_command();
+    let argv = [
+        "tool",
+        "-vv",
+        "--port",
+        "9090",
+        "-t",
+        "alpha,beta",
+        "build",
+        "--profile",
+        "release",
+        "core",
+        "cli",
+    ];
+    b.iter(|| cmd.try_get_matches_from(black_box(argv)).unwrap());
+}
+
+#[bench]
+fn bench_parse_derive(b: &mut Bencher) {
+    let argv = [
+        "benchtool",
+        "-vv",
+        "build",
+        "--mode",
+        "release",
+        "-j",
+        "8",
+        "src/lib.fr",
+        "src/main.fr",
+    ];
+    b.iter(|| {
+        let parsed = BenchCli::try_parse_from(black_box(argv)).unwrap();
+        let BenchSub::Build { mode, jobs, files } = parsed.cmd;
+        (parsed.verbose, mode, jobs, files.len())
+    });
+}
+
+#[bench]
+fn bench_render_help(b: &mut Bencher) {
+    let cmd = sample_command();
+    b.iter(|| black_box(&cmd).render_help());
+}
+
+#[bench]
+fn bench_typo_suggestion(b: &mut Bencher) {
+    let cmd = sample_command();
+    let argv = ["tool", "--verbos"];
+    b.iter(|| cmd.try_get_matches_from(black_box(argv)).unwrap_err());
+}

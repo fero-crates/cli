@@ -1,9 +1,9 @@
-//! The derive macros of [`std::cli`](super): `#[derive(Parser)]`,
+//! The derive macros of [`cli`](super): `#[derive(Parser)]`,
 //! `#[derive(Args)]`, `#[derive(Subcommand)]` and `#[derive(ValueEnum)]`.
 //!
-//! The macros are re-exported from `std::cli` together with the traits of
+//! The macros are re-exported from `cli` together with the traits of
 //! the same names, so `use cli::Parser;` brings in both. They generate
-//! code on the builder API of `std::cli` ([`Command`](super::Command),
+//! code on the builder API of `cli` ([`Command`](super::Command),
 //! [`Arg`](super::Arg)).
 //!
 //! - `Parser`, on a struct, implements [`CommandFactory`](super::CommandFactory) (the command,
@@ -558,9 +558,17 @@ fn arg_code(f: &Field, aa: &ArgAttrs, s: &Shape) -> Result<Code, Error> {
     if let Some(v) = &aa.alias {
         a = quote! { #a.alias(#v) };
     }
-    if let Some(Spec::Given(g)) = &aa.short_alias {
-        let ch = g.chars().next().unwrap_or('?');
-        a = quote! { #a.short_alias(#ch) };
+    match &aa.short_alias {
+        Some(Spec::Given(g)) => {
+            let Some(ch) = g.chars().next() else {
+                return Err(Error::at(f, "short_alias needs a character"));
+            };
+            a = quote! { #a.short_alias(#ch) };
+        }
+        Some(Spec::Auto) => {
+            return Err(Error::at(f, "short_alias needs a character"));
+        }
+        None => {}
     }
     if aa.hide {
         a = quote! { #a.hide(true) };
@@ -580,9 +588,17 @@ fn arg_code(f: &Field, aa: &ArgAttrs, s: &Shape) -> Result<Code, Error> {
     if aa.allow_hyphen_values {
         a = quote! { #a.allow_hyphen_values(true) };
     }
-    if let Some(Spec::Given(g)) = &aa.value_delimiter {
-        let ch = g.chars().next().unwrap_or(',');
-        a = quote! { #a.value_delimiter(#ch) };
+    match &aa.value_delimiter {
+        Some(Spec::Given(g)) => {
+            let Some(ch) = g.chars().next() else {
+                return Err(Error::at(f, "value_delimiter needs a character"));
+            };
+            a = quote! { #a.value_delimiter(#ch) };
+        }
+        Some(Spec::Auto) => {
+            return Err(Error::at(f, "value_delimiter needs a character"));
+        }
+        None => {}
     }
     if a.is_empty() {
         Ok(base)
@@ -628,10 +644,14 @@ fn field_values(fields: &[Field]) -> Result<Vec<Code>, Error> {
             Role::Flatten(t) => quote! { <#t as ::cli::FromArgMatches>::from_arg_matches(m)? },
             Role::Arg(aa, s) => {
                 let id = id_of(f, &*aa);
-                let counting = match &aa.action {
-                    Some(r) => r.0.ends_with("Count"),
-                    None => false,
-                };
+                let counting = aa.action.as_ref().is_some_and(|r| {
+                    let trimmed =
+                        r.0.trim()
+                            .trim_start_matches('(')
+                            .trim_end_matches(')')
+                            .trim();
+                    trimmed == "Count" || trimmed.ends_with("::Count")
+                });
                 if counting {
                     let t = f.ty();
                     quote! { m.get_count(#id) as #t }

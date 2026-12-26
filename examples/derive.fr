@@ -1,0 +1,60 @@
+//! Demonstrates the derive API (`Parser`, `Args`, `Subcommand`, `ValueEnum`).
+
+use cli::{Args, Parser, Subcommand, ValueEnum};
+
+#[derive(ValueEnum, Clone, Debug)]
+enum Profile {
+    Debug,
+    Release,
+}
+
+#[derive(Args, Debug)]
+struct FilterArgs {
+    /// Only include items matching this pattern
+    #[arg(short, long)]
+    filter: Option<String>,
+    /// Maximum number of workers
+    #[arg(short = 'j', long, default_value = "4")]
+    jobs: u16,
+}
+
+#[derive(Subcommand, Debug)]
+enum Action {
+    /// Build artifacts with the chosen profile
+    Build {
+        #[arg(long, value_enum, default_value = "debug")]
+        profile: Profile,
+        /// Packages to build
+        packages: Vec<String>,
+    },
+    /// Run tests
+    Test(FilterArgs),
+}
+
+#[derive(Parser, Debug)]
+#[command(name = "derive-demo", version = "1.0.0")]
+/// Demonstrates #[derive(Parser, Args, Subcommand, ValueEnum)].
+struct Cli {
+    /// Increase verbosity (-v, -vv)
+    #[arg(short, long, action = cli::ArgAction::Count, global)]
+    verbose: u8,
+
+    #[command(subcommand)]
+    action: Option<Action>,
+}
+
+fn main() {
+    let cli = Cli::parse();
+    println!("verbosity: {}", cli.verbose);
+    match cli.action {
+        Some(Action::Build { profile, packages }) => {
+            println!("building {:?} packages={:?}", profile, packages);
+        }
+        Some(Action::Test(args)) => {
+            println!("testing filter={:?} jobs={}", args.filter, args.jobs);
+        }
+        None => {
+            println!("no subcommand provided; pass --help to see available commands");
+        }
+    }
+}
